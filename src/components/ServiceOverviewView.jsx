@@ -18,6 +18,8 @@ import {
   FaClipboardList,
   FaMapMarkerAlt,
   FaUserTie,
+  FaPhoneAlt,
+  FaEnvelope,
   FaPlusCircle,
   FaTimes,
 } from "react-icons/fa";
@@ -666,10 +668,35 @@ export default function ServiceOverviewView() {
               </div>
               <div>
                 <span className="text-gray-500 block text-[10px] font-semibold uppercase">Service Advisor</span>
-                <span className="font-bold text-gray-900 flex items-center gap-1 truncate">
-                  <FaUserTie className="text-blue-500 text-[10px] shrink-0" />
-                  <span className="truncate">{activeBooking.advisor?.name || activeBooking.advisor || activeBooking.bookedBy || '-'}</span>
-                </span>
+                {(() => {
+                  const advObj = (typeof activeBooking.advisor === 'object' && activeBooking.advisor !== null)
+                    ? activeBooking.advisor
+                    : (typeof activeBooking.serviceAdvisor === 'object' && activeBooking.serviceAdvisor !== null)
+                      ? activeBooking.serviceAdvisor
+                      : {};
+                  const advName = advObj.name || (typeof activeBooking.advisor === 'string' ? activeBooking.advisor : '') || activeBooking.bookedBy || '-';
+                  const advMobile = advObj.mobile || activeBooking.advisorMobile || activeBooking.serviceAdvisorMobile || null;
+                  const advEmail = advObj.email || activeBooking.advisorEmail || activeBooking.serviceAdvisorEmail || null;
+
+                  return (
+                    <>
+                      <span className="font-bold text-gray-900 flex items-center gap-1 truncate" title={advName}>
+                        <FaUserTie className="text-blue-500 text-[10px] shrink-0" />
+                        <span className="truncate">{advName}</span>
+                      </span>
+                      <div className="flex flex-col gap-0.5 mt-0.5 text-[10px] text-gray-600">
+                        <span className="flex items-center gap-1 text-gray-500 truncate" title={`Mobile: ${advMobile || '-'}`}>
+                          <FaPhoneAlt className="text-gray-400 text-[8.5px] shrink-0" />
+                          <span className="font-mono text-gray-700">{advMobile || '-'}</span>
+                        </span>
+                        <span className="flex items-center gap-1 text-gray-500 truncate" title={`Email: ${advEmail || '-'}`}>
+                          <FaEnvelope className="text-gray-400 text-[8.5px] shrink-0" />
+                          <span className="text-gray-700 truncate">{advEmail || '-'}</span>
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
               <div>
                 <span className="text-blue-900 block text-[10px] font-bold uppercase">Battery ID</span>

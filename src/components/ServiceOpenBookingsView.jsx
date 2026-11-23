@@ -44,7 +44,9 @@ import {
   FaTimes,
   FaChevronLeft,
   FaChevronRight,
-  FaMapMarkerAlt
+  FaMapMarkerAlt,
+  FaPhoneAlt,
+  FaEnvelope
 } from 'react-icons/fa';
 
 const formatDate = (dateStr) => {
@@ -779,6 +781,8 @@ export default function ServiceOpenBookingsView() {
                 const advisorId = rawAdv.code || rawAdv.id || rawSa.code || rawSa.id || apt.advisorId || apt.advisorCode || (typeof apt.advisor === 'string' && (/^\d+$/.test(apt.advisor.trim()) || apt.advisor.length <= 6) ? apt.advisor : '') || '';
                 const advisorNameCandidate = rawAdv.name || rawAdv.fullName || rawSa.name || rawSa.fullName || apt.advisorName || apt.serviceAdvisorName || (typeof apt.serviceAdvisor === 'string' && isNaN(apt.serviceAdvisor) ? apt.serviceAdvisor : '') || (typeof apt.advisor === 'string' && isNaN(apt.advisor) ? apt.advisor : '') || '';
                 const advisorName = advisorNameCandidate && advisorNameCandidate !== advisorId ? advisorNameCandidate : (advisorId ? `Advisor #${advisorId}` : '-');
+                const advisorMobile = rawAdv.mobile || rawSa.mobile || apt.advisorMobile || apt.serviceAdvisorMobile || null;
+                const advisorEmail = rawAdv.email || rawSa.email || apt.advisorEmail || apt.serviceAdvisorEmail || null;
                 const workshopStatus = apt.status || 'IN_PROGRESS';
                 const rawComments = apt.comments || apt.notes || apt.workshopComments || apt.instructions;
                 const workshopComments = rawComments && String(rawComments).trim() ? String(rawComments).trim() : 'No workshop comments recorded.';
@@ -896,6 +900,16 @@ export default function ServiceOpenBookingsView() {
                           <span className="truncate">{advisorName}</span>
                         </div>
                         <span className="text-[10px] text-gray-500 block truncate mt-0.5">Location #{locId} (AGMC Service)</span>
+                        <div className="flex flex-col gap-0.5 mt-0.5 text-[10px] text-gray-600">
+                          <span className="flex items-center gap-1 text-gray-500 truncate" title={`Mobile: ${advisorMobile || '-'}`}>
+                            <FaPhoneAlt className="text-gray-400 text-[8.5px] shrink-0" />
+                            <span className="font-mono text-gray-700">{advisorMobile || '-'}</span>
+                          </span>
+                          <span className="flex items-center gap-1 text-gray-500 truncate" title={`Email: ${advisorEmail || '-'}`}>
+                            <FaEnvelope className="text-gray-400 text-[8.5px] shrink-0" />
+                            <span className="text-gray-700 truncate">{advisorEmail || '-'}</span>
+                          </span>
+                        </div>
                       </div>
 
                       {/* WIP Information (Change 33) */}
@@ -1034,6 +1048,8 @@ export default function ServiceOpenBookingsView() {
             const advisorName = advisorNameCandidate && advisorNameCandidate !== advisorCode 
               ? advisorNameCandidate 
               : (advisorCode ? `Advisor #${advisorCode}` : (b.bookedBy || '-'));
+            const advisorMobile = rawAdvObj.mobile || rawSaObj.mobile || b.advisorMobile || b.serviceAdvisorMobile || null;
+            const advisorEmail = rawAdvObj.email || rawSaObj.email || b.advisorEmail || b.serviceAdvisorEmail || null;
 
             // Extract workshop status and comments (Change 32)
             const workshopStatus = b.workshopStatus || b.status || (b.open ? 'OPEN / IN WORKSHOP' : 'SCHEDULED');
@@ -1147,6 +1163,16 @@ export default function ServiceOpenBookingsView() {
                     <span className="text-[10px] text-gray-500 block truncate mt-0.5" title={branchName}>
                       {branchName} {advisorCode ? `• #${advisorCode}` : ''}
                     </span>
+                    <div className="flex flex-col gap-0.5 mt-0.5 text-[10px] text-gray-600">
+                      <span className="flex items-center gap-1 text-gray-500 truncate" title={`Mobile: ${advisorMobile || '-'}`}>
+                        <FaPhoneAlt className="text-gray-400 text-[8.5px] shrink-0" />
+                        <span className="font-mono text-gray-700">{advisorMobile || '-'}</span>
+                      </span>
+                      <span className="flex items-center gap-1 text-gray-500 truncate" title={`Email: ${advisorEmail || '-'}`}>
+                        <FaEnvelope className="text-gray-400 text-[8.5px] shrink-0" />
+                        <span className="text-gray-700 truncate">{advisorEmail || '-'}</span>
+                      </span>
+                    </div>
                   </div>
 
                   {/* Column 4: WIP & Service Info (Change 33) */}
@@ -1328,13 +1354,27 @@ export default function ServiceOpenBookingsView() {
 
                           <div className="pt-1 border-t border-gray-100">
                             <span className="text-[10px] text-gray-400 font-bold uppercase block">Service Advisor</span>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-bold text-blue-900">{advisorName}</span>
                               {advisorCode && (
                                 <span className="text-[10px] bg-blue-50 text-blue-700 font-mono px-1 rounded border border-blue-100 font-semibold">
                                   Code: {advisorCode}
                                 </span>
                               )}
+                            </div>
+                            <div className="flex flex-col gap-0.5 mt-1 text-[10px]">
+                              <div className="flex items-center gap-1.5 text-gray-600">
+                                <span className="text-gray-400 flex items-center gap-1">
+                                  <FaPhoneAlt className="text-[9px]" /> Mobile:
+                                </span>
+                                <span className="font-mono font-medium text-gray-700">{advisorMobile || '-'}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-gray-600">
+                                <span className="text-gray-400 flex items-center gap-1">
+                                  <FaEnvelope className="text-[9px]" /> Email:
+                                </span>
+                                <span className="font-medium text-gray-700 truncate" title={advisorEmail || '-'}>{advisorEmail || '-'}</span>
+                              </div>
                             </div>
                           </div>
 
