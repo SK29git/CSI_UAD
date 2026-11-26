@@ -759,18 +759,232 @@ export async function updateCustomerCase(details, options = {}) {
   });
 }
 
+export const SALES_FOLLOW_UP_API_KEY =
+  "appuaaf5f0f304ff2ec2r63e5055c484fd739325cfb0cd3c3456ce8b55357e5b";
+
 /**
- * Creates a Sales / Advisor Follow-Up Case via Keyloop RPA Intake (caseType: 'CREATE_SALES_FOLLOW_UP')
- * POST /api/intake/cases
- * @param {object} details - { group, customerId, customerName, followupId, dueDate, dueTime, branchCode, notes }
+ * Creates a Sales Follow-Up via direct v1 REST API
+ * POST /api/v1/sales-follow-ups
+ * @param {object} details - { group, customerId, customerName, salesExecutiveId, followupId, dueDate, dueTime, branchCode, notes, externalRef }
+ * @param {object} options - Optional parameters (createdBy)
+ */
+export async function createDirectSalesFollowUp(details, options = {}) {
+  const endpoint = "/api/v1/sales-follow-ups";
+  const directUrl = `${API_BASE_URL}${endpoint}`;
+
+  const salesExecutiveId =
+    String(details.salesExecutiveId || details.followupId || "").trim() ||
+    "pattepu";
+
+  const payload = {
+    group: details.group || "BMW",
+    customerId: String(details.customerId || "").trim(),
+    customerName: String(details.customerName || "").trim(),
+    salesExecutiveId: salesExecutiveId,
+    dueDate: details.dueDate || new Date().toISOString().split("T")[0],
+    dueTime: details.dueTime || "11:00",
+    branchCode: String(details.branchCode || "").trim() || "10",
+    notes:
+      String(details.notes || "").trim() ||
+      "please do a follow up on this customer",
+    createdBy: options.createdBy || "genesys",
+    externalRef:
+      details.externalRef ||
+      `GEN-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`,
+  };
+
+  const send = async (url) => {
+    return await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Api-Key": SALES_FOLLOW_UP_API_KEY,
+      },
+      body: JSON.stringify(payload),
+    });
+  };
+
+  let res;
+  try {
+    res = await send(endpoint);
+  } catch (err) {
+    res = await send(directUrl);
+  }
+
+  const contentType = res.headers.get("content-type") || "";
+  let data = null;
+  if (contentType.includes("application/json")) {
+    data = await res.json();
+  } else {
+    const text = await res.text();
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { message: text };
+    }
+  }
+
+  if (!res.ok) {
+    let errMsg =
+      data?.errorMessage ||
+      data?.message ||
+      data?.error ||
+      `Sales follow-up direct API failed with status ${res.status}`;
+    if (data?.errors) {
+      errMsg = Object.entries(data.errors)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(" | ");
+    }
+    const error = new Error(errMsg);
+    error.status = res.status;
+    error.data = data;
+    throw error;
+  }
+
+  return { ok: true, data, status: res.status, externalRef: payload.externalRef };
+}
+
+/**
+ * Creates a Sales / Advisor Follow-Up Case via BOTH Direct v1 REST API and Keyloop RPA Intake
+ * 1. POST /api/v1/sales-follow-ups (Direct REST)
+ * 2. POST /api/intake/cases with caseType: 'CREATE_SALES_FOLLOW_UP' (Keyloop RPA)
+ * @param {object} details - { group, customerId, customerName, salesExecutiveId, followupId, dueDate, dueTime, branchCode, notes, externalRef }
  * @param {object} options - Optional parameters (createdBy, callbackUrl, onProgress)
  */
 export async function createSalesFollowUpCase(details, options = {}) {
-  return await executeRpaCase("CREATE_SALES_FOLLOW_UP", details, {
-    callbackUrl: options.callbackUrl || DEFAULT_RPA_CALLBACK_URL,
+  const externalRef =
+    details.externalRef ||
+    `GEN-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
+
+  const salesExecutiveId =
+    String(details.salesExecutiveId || details.followupId || "").trim() ||
+    "pattepu";
+
+  const enrichedDetails = {
+    ...details,
+    salesExecutiveId,
+    followupId: salesExecutiveId,
+    externalRef,
+  };
+
+  // Trigger both Direct REST and Keyloop RPA intake simultaneously
+  const [directResult, rpaResult] = await Promise.allSettled([
+    createDirectSalesFollowUp(enrichedDetails, options),
+    executeRpaCase("CREATE_SALES_FOLLOW_UP", enrichedDetails, {
+      callbackUrl: options.callbackUrl || DEFAULT_RPA_CALLBACK_URL,
+      createdBy: options.createdBy || "genesys",
+      ...options,
+    }),
+  ]);
+
+  const directSuccess =
+    directResult.status === "fulfilled" && directResult.value?.ok;
+  const rpaSuccess =
+    rpaResult.status === "fulfilled" &&
+    (rpaResult.value?.ok || rpaResult.value?.taskId);
+
+  if (!directSuccess && !rpaSuccess) {
+    const directErr =
+      directResult.reason?.message || "Direct API call failed";
+    const rpaErr =
+      rpaResult.reason?.message || "RPA intake case failed";
+    throw new Error(`Failed to submit follow-up: ${directErr} | ${rpaErr}`);
+  }
+
+  const directVal =
+    directResult.status === "fulfilled" ? directResult.value : null;
+  const rpaVal =
+    rpaResult.status === "fulfilled" ? rpaResult.value : null;
+
+  return {
+    ok: true,
+    directResult: directVal,
+    rpaResult: rpaVal,
+    taskId: rpaVal?.taskId || null,
+    externalRef,
+    status: rpaVal?.status || "SUCCESS",
+    data: directVal?.data || rpaVal?.data,
+  };
+}
+
+export const SERVICE_REQUEST_NOTES_API_KEY =
+  "appuaaf5f0f304ff2ec2r63e5055c484fd739325cfb0cd3c3456ce8b55357e5b";
+
+/**
+ * Creates Service Request Notes via direct v1 REST API (Used for Other Request & Breakdown)
+ * POST /api/v1/service-request-notes
+ * @param {object} details - { group, customerId, customerName, eventType, eventTypes, branchCode, salesExecutiveId, notes, externalRef }
+ * @param {object} options - Optional parameters (createdBy, callbackUrl)
+ */
+export async function createDirectServiceRequestNotes(details, options = {}) {
+  const endpoint = "/api/v1/service-request-notes";
+  const directUrl = `${API_BASE_URL}${endpoint}`;
+
+  const payload = {
+    group: details.group,
+    customerId: String(details.customerId || "").trim(),
+    customerName: String(details.customerName || "").trim(),
+    eventType: details.eventType,
+    eventTypes: Array.isArray(details.eventTypes) ? details.eventTypes : [],
+    branchCode: String(details.branchCode || "").trim(),
+    salesExecutiveId: details.salesExecutiveId || "pattepu",
+    notes: String(details.notes || "").trim(),
+    callbackUrl: options.callbackUrl || "http://localhost:9999/hook",
     createdBy: options.createdBy || "genesys",
-    ...options,
-  });
+    externalRef:
+      details.externalRef ||
+      `GEN-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`,
+  };
+
+  const send = async (url) => {
+    return await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Api-Key": SERVICE_REQUEST_NOTES_API_KEY,
+      },
+      body: JSON.stringify(payload),
+    });
+  };
+
+  let res;
+  try {
+    res = await send(endpoint);
+  } catch (err) {
+    res = await send(directUrl);
+  }
+
+  const contentType = res.headers.get("content-type") || "";
+  let data = null;
+  if (contentType.includes("application/json")) {
+    data = await res.json();
+  } else {
+    const text = await res.text();
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { message: text };
+    }
+  }
+
+  if (!res.ok) {
+    const errMsg =
+      data?.message ||
+      data?.error ||
+      `Service request notes submission failed with status ${res.status}`;
+    const error = new Error(errMsg);
+    error.status = res.status;
+    error.data = data;
+    throw error;
+  }
+
+  return {
+    ok: true,
+    data,
+    status: res.status,
+    reference: payload.externalRef,
+    taskId: data?.taskId || null,
+  };
 }
 
 /**

@@ -45,7 +45,7 @@ body {
 .mobile-service-container {
   zoom: 1.13636; /* Counteract html 0.88 zoom to restore full crisp 100% standard mobile scale */
   color: var(--ink-primary);
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .mobile-service-container h1 {
@@ -55,7 +55,7 @@ body {
   color: #000000;
 }
 
-.mobile-service-container h2 {
+.mobile-service-container h2:not([style*="font-size"]):not([class*="text-"]) {
   font-size: 18px;
   font-weight: 600;
   color: #111827;
@@ -121,3 +121,129 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Claude Artifact Mobile View Layout & Sticky/Fixed Placement */
+.app-card-container {
+  max-width: 440px;
+  width: 100%;
+  margin: 0 auto;
+  min-height: 100vh;
+  background: #ffffff;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 520px) {
+  .app-card-container {
+    margin: 16px auto 24px;
+    min-height: calc(100vh - 80px);
+    border-radius: 20px;
+    border: 1px solid #e3e6ea;
+  }
+}
+
+.fixed-cta-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  max-width: 440px;
+  margin: 0 auto;
+  background: #ffffff;
+  border-top: 1px solid #e3e6ea;
+  padding: 12px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.04);
+}
+
+@media (min-width: 520px) {
+  .fixed-cta-footer {
+    bottom: 24px;
+    border-radius: 0 0 20px 20px;
+    border-left: 1px solid #e3e6ea;
+    border-right: 1px solid #e3e6ea;
+    border-bottom: 1px solid #e3e6ea;
+  }
+}
+
+/* Option Cards matching Claude Artifact (.opt) */
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: start;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid #e3e6ea;
+  border-radius: 14px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  user-select: none;
+}
+.opt:hover {
+  border-color: #c9cdd2;
+}
+.opt[aria-pressed="true"],
+.opt.selected {
+  border: 1.5px solid #2f2f2f;
+  background: #f0f0f0;
+  padding: 11.5px 13.5px;
+}
+.opt-disc {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f6f6f6;
+  border: 1px solid #e6e6e6;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #111418;
+  transition: background 0.15s ease;
+}
+.opt[aria-pressed="true"] .opt-disc,
+.opt.selected .opt-disc {
+  background: #ffffff;
+}
+.opt-txt {
+  flex: 1;
+  min-width: 0;
+}
+.opt-txt b,
+.opt-txt .opt-title {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #111418;
+  line-height: 1.3;
+}
+.opt-txt span,
+.opt-txt .opt-sub {
+  display: block;
+  font-size: 13px;
+  color: #4b5560;
+  font-weight: 400;
+  margin-top: 1px;
+}
+.opt-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #b7bec6;
+  background: transparent;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.opt[aria-pressed="true"] .opt-mark,
+.opt.selected .opt-mark {
+  border-color: #2f2f2f;
+  background: #2f2f2f;
+}
+
+

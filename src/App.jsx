@@ -18,7 +18,12 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/home" element={<HomePage />} />
           <Route path="/complaints" element={<ComplaintsDashboardPage />} />
-          <Route path="/mobile-view/service" element={<MobileServiceBookingPage />} />
+          <Route path="/mobile-view" element={<MobileServiceBookingPage initialTab="sales" />} />
+          <Route path="/mobile-view/sales" element={<MobileServiceBookingPage initialTab="sales" />} />
+          <Route path="/mobile-view/service" element={<MobileServiceBookingPage initialTab="service" />} />
+          <Route path="/mobile-view/feedback" element={<MobileServiceBookingPage initialTab="feedback" />} />
+          <Route path="/mobile-view/survey" element={<MobileServiceBookingPage initialTab="feedback" />} />
+          <Route path="/mobile-view/locations" element={<MobileServiceBookingPage initialTab="locations" />} />
           <Route path="/service" element={<ServiceBookingPage />} />
           <Route path="/service-booking" element={<ServiceBookingPage />} />
           <Route path="/feedback" element={<FeedbackPage />} />

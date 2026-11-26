@@ -1249,7 +1249,7 @@ export default function SalesAfterSalesView({
                 <div>
                   <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1">
                     <FaUserTie className="text-blue-500 text-[10px]" />
-                    <span>Service Advisor Name</span>
+                    <span>Sales Advisor Name</span>
                   </label>
                   <input
                     type="text"
@@ -1266,7 +1266,7 @@ export default function SalesAfterSalesView({
                 <div>
                   <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1">
                     <FaUserTie className="text-blue-500 text-[10px]" />
-                    <span>Service Advisor ID</span>
+                    <span>Sales Advisor ID</span>
                   </label>
                   <input
                     type="text"

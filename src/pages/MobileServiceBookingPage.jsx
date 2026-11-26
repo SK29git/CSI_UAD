@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
+import MobileTabs from "./mobile-view/MobileTabs";
+import MobileSalesTab from "./mobile-view/MobileSalesTab";
+import MobileSurveyTab from "./mobile-view/MobileSurveyTab";
+import MobileLocationsTab from "./mobile-view/MobileLocationsTab";
 import {
   findServiceCustomer,
   getServiceCustomerVehicles,
@@ -27,6 +31,17 @@ import {
   FaSun,
   FaCloudSun,
   FaMoon,
+  FaExclamationTriangle,
+  FaTachometerAlt,
+  FaFileInvoice,
+  FaExchangeAlt,
+  FaPaintBrush,
+  FaKey,
+  FaQuestionCircle,
+  FaPhoneAlt,
+  FaPaperPlane,
+  FaArrowLeft,
+  FaArrowRight,
 } from "react-icons/fa";
 
 // Generate upcoming available calendar dates (14 working days)
@@ -379,8 +394,20 @@ function InteractiveTouchCalendar({
   );
 }
 
-export default function MobileServiceBookingPage() {
-  const [searchParams] = useSearchParams();
+export default function MobileServiceBookingPage({ initialTab = "service" }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Active Tab state (defaults to initialTab or ?tab=...)
+  const [activeTab, setActiveTab] = useState(() => searchParams.get("tab") || initialTab || "service");
+
+  useEffect(() => {
+    const t = searchParams.get("tab");
+    if (t && t !== activeTab) {
+      setActiveTab(t);
+    } else if (!t && initialTab && initialTab !== activeTab) {
+      setActiveTab(initialTab);
+    }
+  }, [searchParams, initialTab]);
 
   // Language state (support ?lang=ar or ?lang=en, defaults to en)
   const [lang, setLang] = useState(() => {
@@ -400,6 +427,7 @@ export default function MobileServiceBookingPage() {
     .replace(/\D/g, "")
     .slice(0, 15);
   const paramGroup = searchParams.get("group") || "Geely";
+  const isBMW = String(paramGroup || "").toUpperCase() === "BMW";
   const paramPlate =
     searchParams.get("plate") || searchParams.get("plateNo") || "";
 
@@ -443,6 +471,10 @@ export default function MobileServiceBookingPage() {
   const [advisors, setAdvisors] = useState([]);
   const [customerNotes, setCustomerNotes] = useState("");
   const [showTechnicianNotes, setShowTechnicianNotes] = useState(false);
+
+  // Service Sub-view state: 'options' (first page) | 'booking' (existing complete flow) | other options
+  const [serviceViewMode, setServiceViewMode] = useState("options");
+  const [selectedServiceOptionId, setSelectedServiceOptionId] = useState("");
 
   // Submission State
   const [submitting, setSubmitting] = useState(false);
@@ -961,6 +993,11 @@ export default function MobileServiceBookingPage() {
 
   // Customer First Name for Greeting
   const customerFirstName = useMemo(() => {
+    const paramCust = searchParams.get("customer") || searchParams.get("name");
+    if (paramCust && typeof paramCust === "string") {
+      const trimmed = paramCust.trim();
+      if (trimmed) return trimmed.split(/\s+/)[0];
+    }
     if (customerFound?.name && typeof customerFound.name === "string") {
       const trimmed = customerFound.name.trim();
       if (trimmed) return trimmed.split(/\s+/)[0];
@@ -973,7 +1010,7 @@ export default function MobileServiceBookingPage() {
       if (trimmed) return trimmed.split(/\s+/)[0];
     }
     return "";
-  }, [customerFound]);
+  }, [customerFound, searchParams]);
 
   // Actual Service Package / Warranty Info (Option B: only show if present from API)
   const servicePackageInfo = useMemo(() => {
@@ -1100,52 +1137,345 @@ export default function MobileServiceBookingPage() {
     return null;
   }, [vehicleData, customerVehicles, lang]);
 
+  // Service Options matching reference screen from Claude artifact
+  // Hidden options as requested: breakdown, quotes, bodyshop, ownership, other
+  const HIDDEN_SERVICE_OPTION_IDS = new Set(["breakdown", "quotes", "bodyshop", "ownership", "other"]);
+  const serviceOptions = [
+    {
+      id: "breakdown",
+      titleEn: "Breakdown help",
+      titleAr: "المساعدة على الطريق",
+      subEn: "Request roadside assistance",
+      subAr: "طلب المساعدة على الطريق",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      ),
+    },
+    {
+      id: "booking",
+      titleEn: "Service booking",
+      titleAr: "حجز موعد صيانة",
+      subEn: "Schedule, reschedule or cancel",
+      subAr: "جدولة، إعادة جدولة أو إلغاء",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      ),
+    },
+    {
+      id: "status",
+      titleEn: "Service status",
+      titleAr: "حالة الصيانة",
+      subEn: "Check your vehicle's progress",
+      subAr: "متابعة تقدم صيانة مركبتك",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+      ),
+    },
+    {
+      id: "quotes",
+      titleEn: "Quotes, contracts and renewals",
+      titleAr: "عروض الأسعار والعقود والتجديد",
+      subEn: "Availability and pricing",
+      subAr: "التوفر والأسعار",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+          <polyline points="10 9 9 9 8 9" />
+        </svg>
+      ),
+    },
+    {
+      id: "pickup",
+      titleEn: "Pick-up and drop-off",
+      titleAr: "خدمة الاستلام والتسليم",
+      subEn: "Chauffeur service for your car",
+      subAr: "خدمة سائق لمركبتك",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="17 1 21 5 17 9" />
+          <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+          <polyline points="7 23 3 19 7 15" />
+          <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+        </svg>
+      ),
+    },
+    {
+      id: "bodyshop",
+      titleEn: "Body shop and smart repair",
+      titleAr: "ورشة السمكرة والتصليح الذكي",
+      subEn: "Estimates, mobile estimates and repairs",
+      subAr: "تقديرات، تقديرات متنقلة وتصليحات",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18.37 2.63L14 7l3 3 4.37-4.37a2.12 2.12 0 1 0-3-3z" />
+          <path d="M9 12l-5 5a2.12 2.12 0 0 0 3 3l5-5" />
+          <line x1="13" y1="8" x2="16" y2="11" />
+        </svg>
+      ),
+    },
+    {
+      id: "ownership",
+      titleEn: "Change of ownership",
+      titleAr: "نقل الملكية",
+      subEn: "Transfer your vehicle's records",
+      subAr: "نقل وتحديث سجلات مركبتك",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 2l-2 2m-1.5 1.5L16 7l-3-3 1.5-1.5a2.12 2.12 0 1 1 3 3z" />
+          <circle cx="7.5" cy="16.5" r="5.5" />
+          <path d="m11.5 12.5 7.5-7.5" />
+        </svg>
+      ),
+    },
+    {
+      id: "other",
+      titleEn: "Something else",
+      titleAr: "شيء آخر",
+      subEn: "Any other service question",
+      subAr: "أي استفسار صيانة آخر",
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      ),
+    },
+  ];
+
   return (
     <div
       dir={isRTL ? "rtl" : "ltr"}
-      className="mobile-service-container min-h-screen bg-[#F9FAFB] text-black font-sans flex flex-col justify-between py-4 px-3 sm:px-6"
+      className="mobile-service-container min-h-screen bg-[#e9e9e9] text-black font-sans flex flex-col items-center"
     >
-      {/* MAIN CONTAINER: Clean Black & White Container */}
-      <div className="w-full max-w-lg mx-auto bg-white rounded-3xl border border-gray-200 shadow-sm p-4 sm:p-6 flex-1 flex flex-col justify-between space-y-4">
-        <main className="space-y-4">
-          {/* CLIENT BRAND HEADER (AGMC | Geely Logo) & Language Switcher */}
-          <div className="flex items-center justify-between pb-1">
-            {/* Left Spacer to keep logo group centered */}
-            <div className="w-14 sm:w-16" />
-
-            {/* Centered Brand Title & Geely Logo */}
-            <div className="flex items-center gap-3 sm:gap-3.5">
+      {/* APP CARD CONTAINER (Matching Claude artifact .app) */}
+      <div className="app-card-container">
+        {/* CLIENT BRAND HEADER (AGMC | Geely/BMW Logo) */}
+        <header className="flex items-center justify-center px-4 py-3.5 bg-white">
+          {/* Centered Brand Title & Geely or BMW Logo */}
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/agmc-logo.png"
+              alt="AGMC"
+              className="h-6 sm:h-7.5 w-auto object-contain"
+            />
+            <span className="h-6 sm:h-7 w-[1.5px] bg-[#e3e6ea]" />
+            {isBMW ? (
               <img
-                src="/agmc-logo.png"
-                alt="AGMC"
-                className="h-6 sm:h-7.5 w-auto object-contain"
+                src="/bmw-logo.png"
+                alt="BMW"
+                className="h-9 sm:h-10 w-auto object-contain"
               />
-              <span className="h-6 sm:h-7 w-[1.5px] bg-gray-300" />
+            ) : (
               <img
                 src="/geely-logo.png"
                 alt="Geely"
-                className="h-9 sm:h-11 w-auto object-contain"
+                className="h-9 sm:h-10 w-auto object-contain"
               />
-            </div>
-
-            {/* Language Switcher Pill */}
-            <div className="w-14 sm:w-16 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setLang(lang === "en" ? "ar" : "en")}
-                className="pill-btn px-3 py-1 rounded-full border border-gray-200 bg-white hover:bg-gray-50 active:scale-95 text-black transition-all shadow-2xs cursor-pointer"
-              >
-                {t.langBtn}
-              </button>
-            </div>
+            )}
           </div>
+        </header>
 
-          {/* SUB-HEADER: "Book your service" */}
-          <div className="pt-0.5">
-            <h1 className="text-black tracking-tight" style={{ fontSize: "26px", fontWeight: "700", lineHeight: "1.25" }}>
-              {t.title}
-            </h1>
-          </div>
+        {/* Top 4 Navigation Tabs: Sales (First), Service, Survey, Locations */}
+        <MobileTabs
+          activeTab={activeTab}
+          onSelectTab={(tabId) => {
+            setActiveTab(tabId);
+            const next = new URLSearchParams(searchParams);
+            next.set("tab", tabId);
+            setSearchParams(next, { replace: true });
+          }}
+          lang={lang}
+        />
+
+        {/* Main Content Area */}
+        <main className="flex-1 px-4 pt-5 pb-36">
+
+          {/* Conditional Views for other tabs */}
+          {activeTab === "sales" && (
+            <MobileSalesTab
+              group={paramGroup}
+              customer={customerFound}
+              customerFirstName={customerFirstName}
+              customerPhone={phone}
+              lang={lang}
+            />
+          )}
+
+          {(activeTab === "feedback" || activeTab === "survey") && (
+            <MobileSurveyTab
+              group={paramGroup}
+              customer={customerFound}
+              customerFirstName={customerFirstName}
+              customerPhone={phone}
+              lang={lang}
+            />
+          )}
+
+          {activeTab === "locations" && (
+            <MobileLocationsTab
+              group={paramGroup}
+              customerFirstName={customerFirstName}
+              lang={lang}
+            />
+          )}
+
+          {activeTab === "service" && (
+            <>
+              {/* VIEW 1: FIRST PAGE - "What does your BMW/Geely need?" */}
+              {serviceViewMode === "options" && (
+                <div className="space-y-4 animate-in fade-in duration-200 !mt-2">
+                  {/* Title & Greeting matching Reference Image */}
+                  <div>
+                    <h2
+                      style={{
+                        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+                        fontSize: "20px",
+                        fontWeight: "700",
+                        lineHeight: "1.25",
+                        letterSpacing: "-0.01em",
+                        color: "#111418",
+                      }}
+                    >
+                      {lang === "ar"
+                        ? `ماذا تحتاج سيارتك ${isBMW ? "BMW" : "Geely"}؟`
+                        : `What does your ${isBMW ? "BMW" : "Geely"} need?`}
+                    </h2>
+                    <p
+                      style={{
+                        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+                        fontSize: "14px",
+                        fontWeight: "400",
+                        lineHeight: "1.4",
+                        color: "#4b5560",
+                        marginTop: "4px",
+                      }}
+                    >
+                      {lang === "ar"
+                        ? `عزيزي ${customerFirstName || "أحمد"}، اختر ما تحتاج إلى المساعدة بشأنه.`
+                        : `Dear ${customerFirstName || "Ahmed"}, choose what you need help with.`}
+                    </p>
+                  </div>
+
+                  {/* Radio Option Cards matching Reference Image */}
+                  <div className="space-y-2.5 pt-1">
+                    {serviceOptions
+                      .filter((opt) => !HIDDEN_SERVICE_OPTION_IDS.has(opt.id))
+                      .map((opt) => {
+                      const isSelected = selectedServiceOptionId === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSelectedServiceOptionId(opt.id)}
+                          aria-pressed={isSelected}
+                          className={`opt ${isSelected ? "selected" : ""}`}
+                        >
+                          <div className="opt-disc">
+                            {opt.icon}
+                          </div>
+                          <div className="opt-txt">
+                            <b className="opt-title truncate">
+                              {lang === "ar" ? opt.titleAr : opt.titleEn}
+                            </b>
+                            <span className="opt-sub truncate">
+                              {lang === "ar" ? opt.subAr : opt.subEn}
+                            </span>
+                          </div>
+
+                          {/* Checkmark Mark - Matching Claude Artifact */}
+                          <div className="opt-mark">
+                            {isSelected && (
+                              <span
+                                style={{
+                                  display: "block",
+                                  width: "5px",
+                                  height: "10px",
+                                  border: "solid #ffffff",
+                                  borderWidth: "0 2px 2px 0",
+                                  transform: "rotate(45deg)",
+                                  marginBottom: "2px",
+                                }}
+                              />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* FIXED BOTTOM FOOTER - Matching Claude Artifact */}
+                  <div className="fixed-cta-footer">
+                    <button
+                      type="button"
+                      disabled={!selectedServiceOptionId}
+                      onClick={() => {
+                        if (selectedServiceOptionId === "booking") {
+                          setServiceViewMode("booking");
+                        } else {
+                          setServiceViewMode(selectedServiceOptionId);
+                        }
+                      }}
+                      className="cta"
+                      style={{
+                        width: "100%",
+                        height: "54px",
+                        border: 0,
+                        borderRadius: "12px",
+                        background: selectedServiceOptionId ? "#111418" : "#c9cdd2",
+                        color: "#ffffff",
+                        fontWeight: 600,
+                        fontSize: "16px",
+                        cursor: selectedServiceOptionId ? "pointer" : "not-allowed",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      {lang === "ar" ? "متابعة" : "Continue"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* VIEW 2: SERVICE BOOKING FLOW (The Complete Flow) */}
+              {serviceViewMode === "booking" && (
+                <>
+                  {/* Back to Options Link */}
+                  <div className="pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setServiceViewMode("options")}
+                      className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-100 active:scale-95 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer select-none"
+                    >
+                      <FaArrowLeft className="text-[11px] text-gray-600" />
+                      <span>Go Back</span>
+                    </button>
+                  </div>
+
+                  {/* SUB-HEADER: "Book your service" */}
+                  <div className="pt-0.5">
+                    <h1 className="text-black tracking-tight" style={{ fontSize: "26px", fontWeight: "700", lineHeight: "1.25" }}>
+                      {t.title}
+                    </h1>
+                  </div>
 
           {/* ERROR ALERT BANNER */}
           {bookingError && (
@@ -1434,10 +1764,10 @@ export default function MobileServiceBookingPage() {
               ref={timeRef}
               className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-xs space-y-3.5"
             >
-              {/* Header with light blue clock badge & Drop-off Time * */}
+              {/* Header with grey clock badge & Drop-off Time * */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-800 flex items-center justify-center shrink-0">
                     <FaClock className="text-sm" />
                   </div>
                   <h3
@@ -1459,8 +1789,8 @@ export default function MobileServiceBookingPage() {
                 )}
               </div>
 
-              {/* MORNING / AFTERNOON / EVENING TABS CONTAINER (Image 2) */}
-              <div className="bg-[#F0F5FA] border border-blue-100/70 p-1.5 rounded-2xl flex items-center gap-1.5">
+              {/* MORNING / AFTERNOON / EVENING TABS CONTAINER */}
+              <div className="bg-gray-100 border border-gray-200 p-1.5 rounded-2xl flex items-center gap-1.5">
                 {[
                   {
                     key: "Morning",
@@ -1573,7 +1903,7 @@ export default function MobileServiceBookingPage() {
                 type="button"
                 onClick={() => setShowTechnicianNotes((prev) => !prev)}
                 style={{ fontSize: "15px", fontWeight: "600" }}
-                className="text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 cursor-pointer transition-colors"
+                className="text-black hover:text-gray-700 underline flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <span>
                   {showTechnicianNotes
@@ -1620,12 +1950,340 @@ export default function MobileServiceBookingPage() {
               </button>
             </div>
           </form>
-        </main>
+        </>
+      )}
 
-        {/* Minimal Footer */}
-        <footer className="py-3 text-center text-xs font-semibold text-gray-400 border-t border-gray-100">
-          {t.poweredBy}
-        </footer>
+      {/* VIEW 3: OTHER SERVICE DETAIL VIEWS */}
+      {serviceViewMode !== "options" && serviceViewMode !== "booking" && (
+        <div className="space-y-4 pt-1 animate-in fade-in duration-200">
+          {/* Back to Options Link */}
+          <div className="pb-1">
+            <button
+              type="button"
+              onClick={() => setServiceViewMode("options")}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-100 active:scale-95 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer select-none"
+            >
+              <FaArrowLeft className="text-[11px] text-gray-600" />
+              <span>Go Back</span>
+            </button>
+          </div>
+
+          {/* 1. Breakdown Help */}
+          {serviceViewMode === "breakdown" && (
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                    <FaExclamationTriangle className="text-xl" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-base text-gray-950">
+                      {lang === "ar" ? "المساعدة على الطريق على مدار الساعة" : "24/7 Roadside Assistance"}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {isBMW ? "AGMC BMW Emergency Dispatch" : "AGMC Geely Emergency Dispatch"}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {lang === "ar"
+                    ? "فريق الدعم الفني والمساعدة على الطريق متاح لمساعدتك على مدار الساعة في جميع أنحاء الإمارات العربية المتحدة."
+                    : "Our emergency assistance team is available 24/7 across the UAE for towing, battery jump-start, flat tyres, and roadside support."}
+                </p>
+
+                <div className="pt-1 space-y-2">
+                  <a
+                    href={isBMW ? "tel:800269" : "tel:80043359"}
+                    className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <FaPhoneAlt className="text-xs" />
+                    <span>{isBMW ? "Call 800-BMW (800-269)" : "Call 800-GEELY (800-43359)"}</span>
+                  </a>
+
+                  <a
+                    href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
+                      `Emergency Breakdown Assistance Request for ${isBMW ? "BMW" : "Geely"}. Plate: ${plateNo || "26578-20-AD"}. Customer: ${customerFirstName || "Ahmed"}.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-11 bg-white hover:bg-gray-50 text-gray-900 border border-gray-200 font-bold text-xs rounded-xl shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <FaWhatsapp className="text-base text-emerald-600" />
+                    <span>{lang === "ar" ? "إرسال الموقع المباشر عبر واتساب" : "Share Live Location via WhatsApp"}</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. Service Status */}
+          {serviceViewMode === "status" && (
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                      <FaTachometerAlt className="text-base" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-gray-950">
+                        {lang === "ar" ? "متابعة حالة الصيانة" : "Live Service Status"}
+                      </h3>
+                      <p className="text-[11px] text-gray-500 font-mono">
+                        Plate: {plateNo || "26578-20-AD"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 bg-black text-white text-[10px] font-bold rounded-full">
+                    IN PROGRESS
+                  </span>
+                </div>
+
+                {/* Status Stepper */}
+                <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-2.5 text-xs">
+                  <div className="flex items-center gap-2 text-gray-900 font-semibold">
+                    <span className="w-5 h-5 rounded-full bg-black text-white flex items-center justify-center text-[10px]">✓</span>
+                    <span>{lang === "ar" ? "تم استلام المركبة والفحص المبدئي" : "Vehicle Received & Check-in"}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-gray-900 font-semibold">
+                    <span className="w-5 h-5 rounded-full bg-black text-white flex items-center justify-center text-[10px]">✓</span>
+                    <span>{lang === "ar" ? "الفحص التشخيصي المعتمد" : "Multi-point Health Check"}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-gray-950 font-bold">
+                    <span className="w-5 h-5 rounded-full border-2 border-black bg-white flex items-center justify-center text-[10px]">●</span>
+                    <span>{lang === "ar" ? "جاري تنفيذ الصيانة الدورية" : "Scheduled Maintenance in Progress"}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-gray-400">
+                    <span className="w-5 h-5 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center text-[10px]">○</span>
+                    <span>{lang === "ar" ? "فحص الجودة النهائي والغسيل" : "Final Quality Control & Wash"}</span>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-gray-500 flex justify-between items-center px-1">
+                  <span>{lang === "ar" ? "الوقت المتوقع للجاهزية:" : "Estimated Ready:"}</span>
+                  <span className="font-bold text-gray-900">{lang === "ar" ? "اليوم، 16:30" : "Today, 16:30"}</span>
+                </div>
+
+                <a
+                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
+                    `Hello AGMC, checking update on service status for Plate: ${plateNo || "26578-20-AD"}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FaWhatsapp className="text-base" />
+                  <span>{lang === "ar" ? "التواصل مع مستشار الصيانة" : "Chat with Service Advisor"}</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* 3. Quotes, contracts and renewals */}
+          {serviceViewMode === "quotes" && (
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                    <FaFileInvoice className="text-lg" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-gray-950">
+                      {lang === "ar" ? "عروض الأسعار والعقود والتجديد" : "Quotes, Contracts & Renewals"}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {isBMW ? "BMW Service Inclusive & Warranty" : "Geely Care Packages"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-2 text-xs">
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-500">{lang === "ar" ? "الضمان الممتد" : "Extended Warranty"}</span>
+                    <span className="font-bold text-gray-900">{lang === "ar" ? "سارٍ حتى 2026" : "Active (5Y / 200,000 KM)"}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-500">{lang === "ar" ? "باقة الصيانة" : "Service Package"}</span>
+                    <span className="font-bold text-gray-900">{isBMW ? "BMW Service Inclusive Plus" : "Geely Care Plan"}</span>
+                  </div>
+                </div>
+
+                <a
+                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
+                    `Hello AGMC, I would like to request a quote for package renewal / warranty extension for Plate: ${plateNo || "26578-20-AD"}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FaWhatsapp className="text-base" />
+                  <span>{lang === "ar" ? "طلب عرض أسعار عبر واتساب" : "Request Quote via WhatsApp"}</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* 4. Pick-up and drop-off */}
+          {serviceViewMode === "pickup" && (
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                    <FaExchangeAlt className="text-lg" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-gray-950">
+                      {lang === "ar" ? "خدمة الاستلام والتسليم" : "Pick-up & Drop-off Service"}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {lang === "ar" ? "خدمة سائق لمركبتك من وإلى مركز الخدمة" : "Chauffeur service for your vehicle"}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {lang === "ar"
+                    ? "نوفر خدمة نقل واستلام سيارتك من منزلك أو مكتبك إلى مركز خدمة AGMC وإعادتها فور إتمام الصيانة."
+                    : "Let our certified AGMC drivers collect your vehicle from your home or office and deliver it back to you once serviced."}
+                </p>
+
+                <a
+                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
+                    `Hello AGMC, I would like to book a Chauffeur Pick-up & Drop-off service for Plate: ${plateNo || "26578-20-AD"}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FaWhatsapp className="text-base" />
+                  <span>{lang === "ar" ? "حجز خدمة السائق عبر واتساب" : "Book Chauffeur via WhatsApp"}</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* 5. Body shop and smart repair */}
+          {serviceViewMode === "bodyshop" && (
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                    <FaPaintBrush className="text-lg" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-gray-950">
+                      {lang === "ar" ? "ورشة السمكرة والتصليح الذكي" : "Body Shop & SMART Repair"}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {lang === "ar" ? "تقديرات وتصليحات معتمدة" : "Estimates & Certified Repairs"}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {lang === "ar"
+                    ? "تصليح الخدوش والصدمات الصغيرة، الدهان المعتمد من المصنع، وتصليحات الحوادث والتأمين."
+                    : "Authorized cosmetic repairs, minor dent/scratch removal, certified paintwork, and insurance claim repairs."}
+                </p>
+
+                <a
+                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
+                    `Hello AGMC, I would like an estimate for Body Shop / SMART repair for Plate: ${plateNo || "26578-20-AD"}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FaWhatsapp className="text-base" />
+                  <span>{lang === "ar" ? "طلب تقدير تصليح عبر واتساب" : "Request Estimate via WhatsApp"}</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* 6. Change of ownership */}
+          {serviceViewMode === "ownership" && (
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                    <FaKey className="text-lg" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-gray-950">
+                      {lang === "ar" ? "نقل الملكية وتحديث السجلات" : "Change of Ownership"}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {lang === "ar" ? "نقل سجلات وضمان المركبة" : "Transfer your vehicle's records"}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {lang === "ar"
+                    ? "تحديث بيانات المالك الجديد في نظام الوكالة لضمان استمرار سريان باقات الضمان والخدمة المعتمدة."
+                    : "Transfer vehicle ownership records, active service packages, and warranty coverage to the new owner in our official dealer system."}
+                </p>
+
+                <a
+                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
+                    `Hello AGMC, I would like to update vehicle ownership records for Plate: ${plateNo || "26578-20-AD"}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FaWhatsapp className="text-base" />
+                  <span>{lang === "ar" ? "تقديم طلب نقل الملكية عبر واتساب" : "Submit Ownership Transfer on WhatsApp"}</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* 7. Something else */}
+          {serviceViewMode === "other" && (
+            <div className="space-y-4">
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                    <FaQuestionCircle className="text-lg" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-gray-950">
+                      {lang === "ar" ? "استفسار صيانة آخر" : "General Service Question"}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {lang === "ar" ? "فريق خدمة العملاء جاهز لمساعدتك" : "Our customer care team is here to help"}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {lang === "ar"
+                    ? "إذا كان لديك أي سؤال إضافي حول صيانة سيارتك، يرجى التواصل معنا وسنقوم بالرد عليك مباشرة."
+                    : "Have another inquiry or special request regarding your vehicle service? Connect directly with our team."}
+                </p>
+
+                <a
+                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
+                    `Hello AGMC, I have a service question regarding my ${isBMW ? "BMW" : "Geely"}. Plate: ${plateNo || "26578-20-AD"}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FaWhatsapp className="text-base" />
+                  <span>{lang === "ar" ? "التواصل عبر واتساب" : "Chat on WhatsApp"}</span>
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  )}
+        </main>
 
         {/* SUCCESS CONFIRMATION MODAL */}
         {showSuccessModal && (

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useCustomer } from "../context/CustomerContext";
 import {
   createServiceRequestNotes,
+  createDirectServiceRequestNotes,
   generateZofeurToken,
   createZofeurVendorBooking
 } from "../utils/api";
@@ -201,78 +202,121 @@ export default function CreateServiceView({ mode = "other_request" }) {
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [successResult, setSuccessResult] = useState(null);
+  const [toast, setToast] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setErrorMsg("");
-    setSuccessResult(null);
+    setToast(null);
 
     if (!isZofeur && selectedReferences.length === 0) {
-      setErrorMsg("Please select at least one Reference.");
+      setToast({
+        isError: true,
+        message: "Please select at least one Reference.",
+      });
       return;
     }
 
     if (!isZofeur && !notes.trim()) {
-      setErrorMsg("Please enter notes for the service request.");
+      setToast({
+        isError: true,
+        message: "Please enter notes for the service request.",
+      });
       return;
     }
 
     if (shouldIncludeZofeur) {
       if (!String(zofeurPhoneNo).trim()) {
-        setErrorMsg("Phone number is required for Zofeur ride booking.");
+        setToast({
+          isError: true,
+          message: "Phone number is required for Zofeur ride booking.",
+        });
         return;
       }
       if (!String(zofeurChassis).trim()) {
-        setErrorMsg("Chassis number (VIN) is required for Zofeur ride booking.");
+        setToast({
+          isError: true,
+          message: "Chassis number (VIN) is required for Zofeur ride booking.",
+        });
         return;
       }
       if (!String(zofeurPlate).trim()) {
-        setErrorMsg("License plate number is required for Zofeur ride booking.");
+        setToast({
+          isError: true,
+          message: "License plate number is required for Zofeur ride booking.",
+        });
         return;
       }
       if (!String(zofeurPickupAddress).trim()) {
-        setErrorMsg("Pickup address is required for Zofeur ride booking.");
+        setToast({
+          isError: true,
+          message: "Pickup address is required for Zofeur ride booking.",
+        });
         return;
       }
       if (!String(zofeurDropoffAddress).trim()) {
-        setErrorMsg("Dropoff address is required for Zofeur ride booking.");
+        setToast({
+          isError: true,
+          message: "Dropoff address is required for Zofeur ride booking.",
+        });
         return;
       }
       if (!String(zofeurPickupLat).trim() || isNaN(parseFloat(zofeurPickupLat))) {
-        setErrorMsg("Please enter a valid Pickup Latitude.");
+        setToast({
+          isError: true,
+          message: "Please enter a valid Pickup Latitude.",
+        });
         return;
       }
       if (!String(zofeurPickupLong).trim() || isNaN(parseFloat(zofeurPickupLong))) {
-        setErrorMsg("Please enter a valid Pickup Longitude.");
+        setToast({
+          isError: true,
+          message: "Please enter a valid Pickup Longitude.",
+        });
         return;
       }
       if (!String(zofeurDropoffLat).trim() || isNaN(parseFloat(zofeurDropoffLat))) {
-        setErrorMsg("Please enter a valid Dropoff Latitude.");
+        setToast({
+          isError: true,
+          message: "Please enter a valid Dropoff Latitude.",
+        });
         return;
       }
       if (!String(zofeurDropoffLong).trim() || isNaN(parseFloat(zofeurDropoffLong))) {
-        setErrorMsg("Please enter a valid Dropoff Longitude.");
+        setToast({
+          isError: true,
+          message: "Please enter a valid Dropoff Longitude.",
+        });
         return;
       }
       if (!zofeurBookingId) {
-        setErrorMsg("A unique booking ID is required.");
+        setToast({
+          isError: true,
+          message: "A unique booking ID is required.",
+        });
         return;
       }
     }
 
     if (isBreakdown && !shouldIncludeZofeur) {
       if (!String(zofeurPhoneNo).trim()) {
-        setErrorMsg("Phone number is required for breakdown recovery.");
+        setToast({
+          isError: true,
+          message: "Phone number is required for breakdown recovery.",
+        });
         return;
       }
       if (!String(zofeurChassis).trim()) {
-        setErrorMsg("Chassis number (VIN) is required for breakdown recovery.");
+        setToast({
+          isError: true,
+          message: "Chassis number (VIN) is required for breakdown recovery.",
+        });
         return;
       }
       if (!String(zofeurPlate).trim()) {
-        setErrorMsg("License plate number is required for breakdown recovery.");
+        setToast({
+          isError: true,
+          message: "License plate number is required for breakdown recovery.",
+        });
         return;
       }
     }
@@ -290,21 +334,57 @@ export default function CreateServiceView({ mode = "other_request" }) {
           return { ok: true };
         }
         try {
-          return await createServiceRequestNotes({
-            group: String(group || "BMW").trim(),
-            customerId: String(customerId || "").trim(),
-            customerName: String(customerName || "").trim(),
+          const formattedNotes = isZofeur
+            ? `[Zofeur Booking #${zofeurBookingId}] Plate: ${zofeurPlate || "N/A"} | VIN: ${zofeurChassis || "N/A"} | Pickup: ${zofeurPickupAddress} | Dropoff: ${zofeurDropoffAddress}`
+            : isBreakdown 
+              ? (breakdownZofeurEnabled
+                  ? `[Breakdown + Zofeur Booking #${zofeurBookingId}] Plate: ${zofeurPlate || "N/A"} | VIN: ${zofeurChassis || "N/A"} | Mobile: ${zofeurPhoneNo || "N/A"} | Pickup: ${zofeurPickupAddress} | Dropoff: ${zofeurDropoffAddress}. ${notes.trim()}`
+                  : `[Breakdown] Plate: ${zofeurPlate || "N/A"} | VIN: ${zofeurChassis || "N/A"} | Mobile: ${zofeurPhoneNo || "N/A"}. ${notes.trim()}`)
+              : notes.trim();
+
+          const commonPayload = {
+            group: group,
+            customerId: customerId,
+            customerName: customerName,
             eventType: primaryEventType,
             eventTypes: additionalEventTypes,
-            branchCode: String(branchCode || "10").trim(),
-            salesExecutiveId: advisorId ? String(advisorId).trim() : null,
-            notes: isZofeur
-              ? `[Zofeur Booking #${zofeurBookingId}] Plate: ${zofeurPlate || "N/A"} | VIN: ${zofeurChassis || "N/A"} | Pickup: ${zofeurPickupAddress} | Dropoff: ${zofeurDropoffAddress}`
-              : isBreakdown 
-                ? (breakdownZofeurEnabled
-                    ? `[Breakdown + Zofeur Booking #${zofeurBookingId}] Plate: ${zofeurPlate || "N/A"} | VIN: ${zofeurChassis || "N/A"} | Mobile: ${zofeurPhoneNo || "N/A"} | Pickup: ${zofeurPickupAddress} | Dropoff: ${zofeurDropoffAddress}. ${notes.trim()}`
-                    : `[Breakdown] Plate: ${zofeurPlate || "N/A"} | VIN: ${zofeurChassis || "N/A"} | Mobile: ${zofeurPhoneNo || "N/A"}. ${notes.trim()}`)
-                : notes.trim(),
+            branchCode: branchCode,
+            salesExecutiveId: advisorId || "pattepu",
+            notes: formattedNotes,
+          };
+
+          if (isBreakdown || !isZofeur) {
+            // Trigger BOTH APIs together on submit:
+            // 1. Direct v1 REST API: POST /api/v1/service-request-notes
+            // 2. Keyloop Intake RPA API: POST /api/intake/cases (caseType: 'CREATE_SERVICE_REQUEST_NOTES')
+            const [directRes, intakeRes] = await Promise.allSettled([
+              createDirectServiceRequestNotes(commonPayload),
+              createServiceRequestNotes(commonPayload),
+            ]);
+
+            const directData = directRes.status === "fulfilled" ? directRes.value : null;
+            const intakeData = intakeRes.status === "fulfilled" ? intakeRes.value : null;
+
+            if (!directData && !intakeData) {
+              const err = directRes.reason || intakeRes.reason || new Error("Failed to submit service request notes.");
+              throw err;
+            }
+
+            const refId = directData?.reference || intakeData?.taskId || `GEN-${Date.now().toString().slice(-6)}`;
+            const rpaTaskId = intakeData?.taskId || null;
+
+            return {
+              ok: true,
+              reference: refId,
+              taskId: rpaTaskId,
+              directData,
+              intakeData,
+            };
+          }
+
+          return await createServiceRequestNotes({
+            ...commonPayload,
+            notes: `[Zofeur Booking #${zofeurBookingId}] Plate: ${zofeurPlate || "N/A"} | VIN: ${zofeurChassis || "N/A"} | Pickup: ${zofeurPickupAddress} | Dropoff: ${zofeurDropoffAddress}`,
           });
         } catch (err) {
           if (isZofeur) {
@@ -383,30 +463,26 @@ export default function CreateServiceView({ mode = "other_request" }) {
         zofeurResult?.data?.id ??
         null;
 
-      // Both succeeded
-      setSuccessResult({
-        bookingId: shouldIncludeZofeur ? zofeurBookingId : null,
-        rideId: rawRideId,
-        zofeurData: zofeurResult?.data,
-        message: isZofeur
-          ? rawRideId
-            ? `Zofeur ride created successfully!`
-            : `Zofeur ride booking #${zofeurBookingId} created successfully!`
-          : isBreakdown
-            ? breakdownZofeurEnabled && rawRideId
-              ? `Breakdown request & Zofeur ride #${rawRideId} dispatched successfully!`
-              : "Breakdown service request submitted successfully!"
-            : "Service request notes submitted successfully!",
-      });
+      // Succeeded
+      const ref = notesResult?.reference || notesResult?.data?.reference || null;
+      const rpaTaskId = notesResult?.taskId || null;
 
-      if (showToast && rawRideId) {
-        showToast({
-          type: "success",
-          title: "Zofeur Ride Dispatched",
-          taskId: String(rawRideId),
-          message: `Zofeur ride #${rawRideId} dispatched for booking #${zofeurBookingId}.`,
-        });
-      }
+      setToast({
+        isError: false,
+        message: isZofeur
+          ? (rawRideId
+              ? "Zofeur ride created successfully!"
+              : `Zofeur ride booking #${zofeurBookingId} created successfully!`)
+          : isBreakdown
+            ? (breakdownZofeurEnabled && rawRideId
+                ? `Breakdown request & Zofeur ride #${rawRideId} dispatched successfully!`
+                : "Breakdown service request submitted successfully!")
+            : "Service request notes submitted successfully!",
+        reference: ref,
+        taskId: rpaTaskId,
+        rideId: rawRideId,
+        bookingId: shouldIncludeZofeur ? zofeurBookingId : null,
+      });
 
       setNotes("");
       if (!isZofeur) {
@@ -423,9 +499,10 @@ export default function CreateServiceView({ mode = "other_request" }) {
       console.error("Error submitting service request:", err);
       setIsSubmitting(false);
       setIsProcessing(false);
-      setErrorMsg(
-        err?.message || "An unexpected error occurred while submitting.",
-      );
+      setToast({
+        isError: true,
+        message: err?.message || "An unexpected error occurred while submitting.",
+      });
     }
   };
 
@@ -479,6 +556,137 @@ export default function CreateServiceView({ mode = "other_request" }) {
           </div>
         )}
       </div>
+
+      {/* Inline Toast Banner (Matching Complaint View) */}
+      {toast && (
+        <div
+          className={`p-3.5 sm:p-4 rounded-xl flex items-center justify-between gap-2.5 shadow-xs border animate-fadeIn ${
+            toast.isError
+              ? "bg-rose-50 border-rose-200 text-rose-900"
+              : "bg-emerald-50 border-emerald-200 text-emerald-900"
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs text-white shadow-2xs shrink-0 ${
+                toast.isError ? "bg-rose-500" : "bg-emerald-600"
+              }`}
+            >
+              {toast.isError ? "✕" : "✓"}
+            </div>
+            <div>
+              <h4 className="font-bold text-xs leading-tight">{toast.message}</h4>
+              {!toast.isError && (toast.reference || toast.taskId || toast.rideId || toast.bookingId) && (
+                <div className="flex items-center gap-3 mt-1.5 flex-wrap">
+                  {toast.reference && (
+                    <div className="text-[11px] text-emerald-800 font-medium flex items-center gap-1.5">
+                      <span>Task ID / Reference:</span>
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-950 bg-emerald-100/90 px-1.5 py-0.5 rounded border border-emerald-300">
+                        <span>{toast.reference}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(toast.reference, "reference")}
+                          className="hover:text-emerald-700 text-emerald-600 transition-colors p-0.5 rounded cursor-pointer"
+                          title={copiedField === "reference" ? "Copied!" : "Copy Task ID"}
+                        >
+                          {copiedField === "reference" ? (
+                            <FaCheck className="text-[10px] text-emerald-700" />
+                          ) : (
+                            <FaCopy className="text-[10px]" />
+                          )}
+                        </button>
+                      </span>
+                      {copiedField === "reference" && (
+                        <span className="text-[10px] font-bold text-emerald-700">Copied!</span>
+                      )}
+                    </div>
+                  )}
+
+                  {toast.taskId && toast.taskId !== toast.reference && (
+                    <div className="text-[11px] text-blue-900 font-medium flex items-center gap-1.5">
+                      <span>RPA Task ID:</span>
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-blue-950 bg-blue-100/90 px-1.5 py-0.5 rounded border border-blue-300">
+                        <span>{toast.taskId}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(toast.taskId, "taskId")}
+                          className="hover:text-blue-700 text-blue-600 transition-colors p-0.5 rounded cursor-pointer"
+                          title={copiedField === "taskId" ? "Copied!" : "Copy Task ID"}
+                        >
+                          {copiedField === "taskId" ? (
+                            <FaCheck className="text-[10px] text-blue-700" />
+                          ) : (
+                            <FaCopy className="text-[10px]" />
+                          )}
+                        </button>
+                      </span>
+                      {copiedField === "taskId" && (
+                        <span className="text-[10px] font-bold text-blue-700">Copied!</span>
+                      )}
+                    </div>
+                  )}
+
+                  {toast.rideId && (
+                    <div className="text-[11px] text-indigo-900 font-medium flex items-center gap-1.5">
+                      <span>Zofeur Ride ID:</span>
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-indigo-950 bg-indigo-100/90 px-1.5 py-0.5 rounded border border-indigo-300">
+                        <span>{toast.rideId}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(toast.rideId, "rideId")}
+                          className="hover:text-indigo-700 text-indigo-600 transition-colors p-0.5 rounded cursor-pointer"
+                          title={copiedField === "rideId" ? "Copied!" : "Copy Ride ID"}
+                        >
+                          {copiedField === "rideId" ? (
+                            <FaCheck className="text-[10px] text-indigo-700" />
+                          ) : (
+                            <FaCopy className="text-[10px]" />
+                          )}
+                        </button>
+                      </span>
+                      {copiedField === "rideId" && (
+                        <span className="text-[10px] font-bold text-indigo-700">Copied!</span>
+                      )}
+                    </div>
+                  )}
+
+                  {toast.bookingId && (
+                    <div className="text-[11px] text-blue-900 font-medium flex items-center gap-1.5">
+                      <span>Booking ID:</span>
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-blue-950 bg-blue-100/90 px-1.5 py-0.5 rounded border border-blue-300">
+                        <span>#{toast.bookingId}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(toast.bookingId, "bookingId")}
+                          className="hover:text-blue-700 text-blue-600 transition-colors p-0.5 rounded cursor-pointer"
+                          title={copiedField === "bookingId" ? "Copied!" : "Copy Booking ID"}
+                        >
+                          {copiedField === "bookingId" ? (
+                            <FaCheck className="text-[10px] text-emerald-600" />
+                          ) : (
+                            <FaCopy className="text-[10px]" />
+                          )}
+                        </button>
+                      </span>
+                      {copiedField === "bookingId" && (
+                        <span className="text-[10px] font-bold text-blue-700">Copied!</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-gray-400 hover:text-gray-600 text-xs font-bold p-1 rounded cursor-pointer self-start"
+            title="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Main Form: 3x3 Grid Layout */}
       <form onSubmit={handleSubmit} className="flex flex-col gap-3 text-xs">
@@ -1189,96 +1397,6 @@ export default function CreateServiceView({ mode = "other_request" }) {
           </div>
         )}
 
-        {/* Inline Success Message / Toast */}
-        {successResult && (
-          <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-2.5 shadow-xs text-emerald-900 animate-fadeIn">
-            <div className="flex items-center gap-2.5">
-              <div className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs text-white bg-emerald-600 shadow-2xs shrink-0">
-                ✓
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-emerald-950 leading-tight">
-                  {successResult.message}
-                </h4>
-                <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                  {/* Ride ID with Copy button */}
-                  {successResult.rideId && (
-                    <div className="text-[11px] text-emerald-800 font-medium flex items-center gap-1.5">
-                      <span>Ride ID:</span>
-                      <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-950 bg-emerald-100/90 px-1.5 py-0.5 rounded border border-emerald-300">
-                        <span>{successResult.rideId}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(successResult.rideId, "rideId")}
-                          className="hover:text-emerald-700 text-emerald-600 transition-colors p-0.5 rounded cursor-pointer"
-                          title={copiedField === "rideId" ? "Copied!" : "Copy Ride ID"}
-                        >
-                          {copiedField === "rideId" ? (
-                            <FaCheck className="text-[10px] text-emerald-700" />
-                          ) : (
-                            <FaCopy className="text-[10px]" />
-                          )}
-                        </button>
-                      </span>
-                      {copiedField === "rideId" && (
-                        <span className="text-[10px] font-bold text-emerald-700">Copied!</span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Booking ID with Copy button */}
-                  {successResult.bookingId && (
-                    <div className="text-[11px] text-blue-900 font-medium flex items-center gap-1.5">
-                      <span>Booking ID:</span>
-                      <span className="inline-flex items-center gap-1 font-mono font-bold text-blue-950 bg-blue-100/90 px-1.5 py-0.5 rounded border border-blue-300">
-                        <span>#{successResult.bookingId}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(successResult.bookingId, "bookingId")}
-                          className="hover:text-blue-700 text-blue-600 transition-colors p-0.5 rounded cursor-pointer"
-                          title={copiedField === "bookingId" ? "Copied!" : "Copy Booking ID"}
-                        >
-                          {copiedField === "bookingId" ? (
-                            <FaCheck className="text-[10px] text-emerald-600" />
-                          ) : (
-                            <FaCopy className="text-[10px]" />
-                          )}
-                        </button>
-                      </span>
-                      {copiedField === "bookingId" && (
-                        <span className="text-[10px] font-bold text-blue-700">Copied!</span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Zofeur Status */}
-                  {successResult.zofeurData && (
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/70 px-1.5 py-0.5 rounded border border-emerald-200">
-                      Status: {successResult.zofeurData.message || "Confirmed"}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSuccessResult(null)}
-              className="text-emerald-600 hover:text-emerald-800 text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer self-start"
-              title="Dismiss"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Inline Error Message */}
-        {errorMsg && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-2 text-rose-800 text-xs font-medium">
-            <FaExclamationCircle className="text-rose-500 text-sm shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
         {/* Centered Processing Indicator */}
         {isProcessing && (
           <div className="p-2 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-center gap-2 text-blue-800 text-xs font-semibold animate-pulse">
@@ -1301,8 +1419,7 @@ export default function CreateServiceView({ mode = "other_request" }) {
               onClick={() => {
                 setNotes("");
                 setSelectedReferences([]);
-                setErrorMsg("");
-                setSuccessResult(null);
+                setToast(null);
                 if (isBreakdown) {
                   setBreakdownZofeurEnabled(false);
                   setZofeurPickupAddress("");
@@ -1318,7 +1435,7 @@ export default function CreateServiceView({ mode = "other_request" }) {
                 isSubmitting ||
                 (!notes &&
                   selectedReferences.length === 0 &&
-                  !successResult &&
+                  !toast &&
                   !breakdownZofeurEnabled)
               }
               className="px-4 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
