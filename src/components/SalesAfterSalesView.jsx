@@ -533,7 +533,8 @@ export default function SalesAfterSalesView({
             </span>
           </button>
 
-          <button
+          {/* Temporarily commented out as requested */}
+          {/* <button
             onClick={() => setActiveTab("ServiceBookings")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors flex items-center gap-1.5 ${
               activeTab === "ServiceBookings"
@@ -575,7 +576,7 @@ export default function SalesAfterSalesView({
             >
               {totalAlertsCount}
             </span>
-          </button>
+          </button> */}
         </div>
       )}
 

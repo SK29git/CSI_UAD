@@ -5,7 +5,7 @@ export default function MobileLocationsTab({
   customerFirstName = "Ahmed",
   lang = "en",
 }) {
-  const [locMode, setLocMode] = useState("sales"); // 'sales' | 'service'
+  const [locMode, setLocMode] = useState("sales"); // 'sales' | 'service' | 'bodyshop'
   const isBMW = String(group || "").toUpperCase() === "BMW";
   const brandName = isBMW ? "BMW" : "Geely";
   const greetingName = customerFirstName || "Ahmed";
@@ -71,24 +71,29 @@ export default function MobileLocationsTab({
       <style>{`
         .loc-seg {
           display: grid;
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: repeat(3, 1fr);
           background: #f6f6f6;
           border-radius: 12px;
           padding: 4px;
           margin-top: 20px;
+          gap: 3px;
         }
         .loc-seg button {
-          height: 44px;
+          height: 42px;
           border: 0;
           border-radius: 9px;
           background: none;
-          font-size: 14.5px;
+          font-size: 13.5px;
+          font-weight: 500;
           cursor: pointer;
           color: #4b5560;
           font-family: inherit;
           display: flex;
           align-items: center;
           justify-content: center;
+          text-align: center;
+          padding: 0 4px;
+          line-height: 1.2;
           transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
         }
         .loc-seg button[aria-pressed="true"] {
@@ -201,8 +206,8 @@ export default function MobileLocationsTab({
         }}
       >
         {lang === "ar"
-          ? `عزيزي ${greetingName}، هل تزورنا لخدمات الصيانة أم صالات العرض؟`
-          : `Dear ${greetingName}, are you visiting for sales or service?`}
+          ? `عزيزي ${greetingName}، هل تزورنا لصالات العرض أم مراكز الخدمة أم ورشة الهيكل؟`
+          : `Dear ${greetingName}, are you visiting for sales, service or body-shop?`}
       </p>
 
       {/* Segmented Control */}
@@ -221,7 +226,15 @@ export default function MobileLocationsTab({
           aria-pressed={locMode === "service"}
           onClick={() => setLocMode("service")}
         >
-          {lang === "ar" ? "مراكز الخدمة والصيانة" : "Service centres"}
+          {lang === "ar" ? "مراكز الخدمة" : "Service centres"}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-pressed={locMode === "bodyshop"}
+          onClick={() => setLocMode("bodyshop")}
+        >
+          {lang === "ar" ? "ورشة الهيكل" : "Body-Shop"}
         </button>
       </div>
 
@@ -247,7 +260,7 @@ export default function MobileLocationsTab({
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <b>
-                  AGMC {brandName} {lang === "ar" ? loc.branchAr : loc.branch}
+                  {lang === "ar" ? loc.branchAr : loc.branch}
                 </b>
                 <div className="loc-city">
                   {lang === "ar" ? loc.cityAr : loc.city}
@@ -257,9 +270,13 @@ export default function MobileLocationsTab({
                     ? lang === "ar"
                       ? "أوقات المعرض: [ساعات العمل]"
                       : "Showroom hours: [Opening hours]"
+                    : locMode === "service"
+                    ? lang === "ar"
+                      ? "أوقات مركز الخدمة: [ساعات العمل]"
+                      : "Service hours: [Opening hours]"
                     : lang === "ar"
-                    ? "أوقات مركز الخدمة: [ساعات العمل]"
-                    : "Service hours: [Opening hours]"}
+                    ? "أوقات ورشة الهيكل: [ساعات العمل]"
+                    : "Body-Shop hours: [Opening hours]"}
                 </div>
               </div>
             </div>
@@ -292,10 +309,14 @@ export default function MobileLocationsTab({
       {/* Note / Disclaimer */}
       <p className="loc-disclaimer">
         {lang === "ar"
-          ? `عرض جميع مواقع AGMC حالياً. سيتم التحديث بالقائمة المؤكدة وساعات العمل.`
-          : `Showing every AGMC location for now. Replace with the confirmed ${
-              locMode === "sales" ? "showroom" : "service centre"
-            } list and hours.`}
+          ? "عرض جميع الفروع والمواقع حالياً."
+          : `Showing all ${
+              locMode === "sales"
+                ? "sales showroom"
+                : locMode === "service"
+                ? "service centre"
+                : "body-shop"
+            } locations.`}
       </p>
     </div>
   );

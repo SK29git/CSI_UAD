@@ -206,7 +206,7 @@ export default function MobileSurveyTab({
               width: "100%",
             }}
           >
-            {lang === "ar" ? "إرسال ملاحظة أخرى" : "Choose something else"}
+            {lang === "ar" ? "العودة لقائمة الملاحظات" : "Back to Feedback Menu"}
           </button>
         </div>
       </div>

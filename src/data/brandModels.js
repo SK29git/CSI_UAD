@@ -287,15 +287,15 @@ export function getModelsForBrand(brand) {
 }
 
 export const GEELY_BRANCHES = [
-  { code: '10', name: 'Geely Group - SZR' },
+  { code: '10', name: 'Geely Group - Sheikh Zayed Road' },
   { code: '20', name: 'Geely Group - Sharjah' },
   { code: '25', name: 'Geely Group - Sajja' },
-  { code: '30', name: 'Geely Group - RAK' },
+  { code: '30', name: 'Geely Group - Ras Al Khaimah' },
   { code: '40', name: 'Geely Group - Deira' },
   { code: '45', name: 'Geely Group - Yard' },
   { code: '50', name: 'Geely Group - Fujairah' },
   { code: '80', name: 'Geely Group - Abu Dhabi' },
-  { code: '81', name: 'Geely Group-Mussafah-AUH' },
+  { code: '81', name: 'Geely Group - Mussafah, Abu Dhabi' },
   { code: '90', name: 'Geely Group - Al Ain' },
   { code: '99', name: 'Geely Group - Head Office' }
 ];

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   FaUserPlus,
   FaCompass,
@@ -23,8 +23,12 @@ import {
   FaSearch,
   FaClock,
   FaCalendarAlt,
+  FaBuilding,
+  FaIdBadge,
+  FaInfoCircle,
+  FaTag,
 } from "react-icons/fa";
-import { submitLeadIntake } from "../../utils/api";
+import { submitLeadIntake, createSalesFollowUpCase, executeRpaCase, apiFetch } from "../../utils/api";
 import { getModelsForBrand, BMW_BRANCHES, GEELY_BRANCHES } from "../../data/brandModels";
 
 const LEAD_ORIGINS = [
@@ -96,14 +100,26 @@ const calculateEndTime = (startTime, durationMinutes) => {
   }
 };
 
-// Clean location/branch display name for customer UI (shows only clean location, e.g. SZR, Sharjah, Deira)
+// Clean location/branch display name for customer UI (expands abbreviations to full showroom names, e.g. SZR -> Sheikh Zayed Road)
 const cleanLocationName = (name) => {
   if (!name) return "";
   let str = String(name).trim();
   str = str.replace(/^\d+\s*[-–]\s*/, "");
   str = str.replace(/^Geely\s*Group\s*[-–]?\s*/i, "");
   str = str.replace(/^BMW\s*[-–]?\s*/i, "");
-  return str.trim();
+  str = str.trim();
+
+  // Expand abbreviations to full, clear names
+  if (/^SZR$/i.test(str)) {
+    return "Sheikh Zayed Road";
+  }
+  if (/^RAK$/i.test(str)) {
+    return "Ras Al Khaimah";
+  }
+  if (/^Mussafah-AUH$/i.test(str)) {
+    return "Mussafah, Abu Dhabi";
+  }
+  return str;
 };
 
 // Reusable Custom Scrollable Select with max-height scrollbar, search, and automotive styling
@@ -264,7 +280,7 @@ function CustomScrollableSelect({
 }
 
 export default function MobileSalesTab({
-  group = "BMW",
+  group = "Geely",
   customer = null,
   customerFirstName = "Ahmed",
   customerPhone = "",
@@ -282,38 +298,124 @@ export default function MobileSalesTab({
   // Sub-tab inside salesScreen: 'newEnquiry' | 'testDrive' | 'salesFollow'
   const [salesSubTab, setSalesSubTab] = useState("newEnquiry");
 
+  // Extract real customer details from API response structure (Otolink / DMS find-customer)
+  const customerInfo = useMemo(() => {
+    if (!customer) {
+      return {
+        givenName: customerFirstName || "",
+        familyName: "",
+        fullName: customerFirstName || "",
+        email: "",
+        mobile: customerPhone || "",
+        title: "Mr",
+        vehicles: [],
+        reference: "",
+      };
+    }
+
+    const detail = customer.customerDetail || {};
+    const ind = detail.individual || customer.individual || {};
+    const comms = customer.communications || detail.communications || {};
+    const personalComms = comms.personal || {};
+
+    const rawName = customer.name || customer.fullName || customer.customerName || "";
+    const nameParts = rawName ? rawName.trim().split(/\s+/) : [];
+
+    const givenName =
+      ind.givenName ||
+      customer.firstName ||
+      (nameParts.length > 0 ? nameParts[0] : "") ||
+      customerFirstName ||
+      "";
+
+    const familyName =
+      ind.familyName ||
+      customer.lastName ||
+      (nameParts.length > 1 ? nameParts.slice(1).join(" ") : "") ||
+      "";
+
+    const fullName =
+      (givenName && familyName)
+        ? `${givenName} ${familyName}`.trim()
+        : (rawName || givenName || familyName || "");
+
+    const email =
+      comms.email ||
+      personalComms.email ||
+      detail.email ||
+      customer.email ||
+      "";
+
+    const mobile =
+      comms.mobile ||
+      personalComms.mobile ||
+      detail.mobile ||
+      customer.mobile ||
+      customer.phone ||
+      customerPhone ||
+      "";
+
+    const rawTitle = ind.title || customer.title || "Mr";
+    const title = rawTitle.replace(/\./g, "").trim() || "Mr";
+
+    const vehicles =
+      detail.vehicles ||
+      customer.vehicles ||
+      [];
+
+    const reference =
+      customer.reference ||
+      detail.reference ||
+      customer.customerId ||
+      customer.id ||
+      customer.customerNumber ||
+      "";
+
+    return {
+      givenName,
+      familyName,
+      fullName,
+      email,
+      mobile,
+      title,
+      vehicles,
+      reference,
+    };
+  }, [customer, customerFirstName, customerPhone]);
+
   // Customer display information
-  const customerNumber = customer?.customerNumber || customer?.id || "316913";
-  const customerFullName =
-    customer?.fullName ||
-    (customerFirstName ? `${customerFirstName} ${customer?.lastName || "Ahmed Ali Ahmed"}`.trim() : "Amr Ahmed Ali Ahmed");
-  const activeEnquiryId = "482122";
+  const customerNumber = customerInfo.reference || customer?.customerNumber || customer?.id || "316913";
+  const customerFullName = customerInfo.fullName || (customerFirstName ? `${customerFirstName}`.trim() : "Valued Customer");
 
   // --- 1. NEW ENQUIRY FORM STATE ---
   const [leadOrigin, setLeadOrigin] = useState("WhatsApp");
   const [leadSource, setLeadSource] = useState("WhatsApp");
   const [branchCode, setBranchCode] = useState(currentBranches[0]?.code || "10");
-  const [title, setTitle] = useState("Mr");
-  const [firstName, setFirstName] = useState(customerFirstName || "Amr");
-  const [surname, setSurname] = useState(customer?.lastName || "Ahmed Ali Ahmed");
+  const [title, setTitle] = useState(customerInfo.title || "Mr");
+  const [firstName, setFirstName] = useState(customerInfo.givenName || "");
+  const [surname, setSurname] = useState(customerInfo.familyName || "");
   const [mobilePhone, setMobilePhone] = useState(() =>
-    sanitizeInitialPhone(customerPhone || customer?.mobile || "553983293")
+    sanitizeInitialPhone(customerPhone || customerInfo.mobile || "")
   );
+  const [emailAddress, setEmailAddress] = useState(customerInfo.email || "");
 
+  // Auto-sync customer details when API returns customer
   useEffect(() => {
-    const p = customerPhone || customer?.mobile;
-    if (p) {
-      setMobilePhone(sanitizeInitialPhone(p));
-    }
-  }, [customerPhone, customer]);
+    if (customerInfo.givenName) setFirstName(customerInfo.givenName);
+    if (customerInfo.familyName) setSurname(customerInfo.familyName);
+    if (customerInfo.email) setEmailAddress(customerInfo.email);
+    if (customerInfo.title) setTitle(customerInfo.title);
+    const p = customerPhone || customerInfo.mobile;
+    if (p) setMobilePhone(sanitizeInitialPhone(p));
+  }, [customerInfo, customerPhone]);
 
   const handleMobileChange = (val) => {
     let digits = String(val).replace(/\D/g, "");
     if (digits.startsWith("971") && digits.length > 9) {
       digits = digits.slice(3);
     }
-    // Allow up to 10 digits so if customer types 0543408597, they can see what they typed with a red border
-    setMobilePhone(digits.slice(0, 10));
+    // Strict 9 digits maximum allowed to be entered
+    setMobilePhone(digits.slice(0, 9));
   };
 
   // Mobile validation: cannot start with 0, and must be exactly 9 digits
@@ -322,7 +424,6 @@ export default function MobileSalesTab({
   const isMobileValid = !isMobileStartingWithZero && isMobileProperLength;
   const showMobileError = mobilePhone.length > 0 && !isMobileValid;
 
-  const [emailAddress, setEmailAddress] = useState(customer?.email || "customer@example.com");
   const [vehicleType, setVehicleType] = useState("NEW");
   const [makeBrand, setMakeBrand] = useState(defaultMake);
   const [model, setModel] = useState("");
@@ -336,6 +437,21 @@ export default function MobileSalesTab({
 
   const availableModels = getModelsForBrand(isGeely ? "Geely" : makeBrand);
 
+  // Validation for all mandatory details (marked with *):
+  // Location *, First Name *, Last Name *, Mobile *, Email Address *, Model *
+  const isEmailValid =
+    Boolean(emailAddress?.trim()) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim());
+
+  const isAllMandatoryFilled =
+    Boolean(branchCode) &&
+    Boolean(firstName?.trim()) &&
+    Boolean(surname?.trim()) &&
+    isMobileValid &&
+    isEmailValid &&
+    Boolean(model?.trim()) &&
+    (isGeely || Boolean(makeBrand));
+
   const handleBranchChange = (code) => {
     setBranchCode(code);
     const found = currentBranches.find((b) => b.code === code);
@@ -346,41 +462,49 @@ export default function MobileSalesTab({
 
   const handleCreateEnquiry = async (e) => {
     e.preventDefault();
-    if (!mobilePhone) {
-      setError(lang === "ar" ? "رقم الهاتف مطلوب" : "Mobile / Phone is required.");
-      return;
-    }
-    if (!isMobileValid) {
-      setError(
-        lang === "ar"
-          ? "يرجى إدخال رقم هاتف صحيح مكون من 9 أرقام ولا يبدأ بـ 0"
-          : "Mobile number must be exactly 9 digits and cannot start with 0."
-      );
-      return;
-    }
-    if (!firstName) {
-      setError(lang === "ar" ? "الاسم الأول مطلوب" : "First Name is required.");
+    if (!isAllMandatoryFilled) {
+      if (!branchCode) {
+        setError(lang === "ar" ? "الموقع مطلوب" : "Location is required.");
+      } else if (!firstName?.trim()) {
+        setError(lang === "ar" ? "الاسم الأول مطلوب" : "First Name is required.");
+      } else if (!surname?.trim()) {
+        setError(lang === "ar" ? "اسم العائلة مطلوب" : "Last Name is required.");
+      } else if (!isMobileValid) {
+        setError(
+          lang === "ar"
+            ? "يرجى إدخال رقم هاتف صحيح مكون من 9 أرقام ولا يبدأ بـ 0"
+            : "Mobile number must be exactly 9 digits and cannot start with 0."
+        );
+      } else if (!isEmailValid) {
+        setError(lang === "ar" ? "يرجى إدخال بريد إلكتروني صحيح" : "Please enter a valid email address.");
+      } else if (!model?.trim()) {
+        setError(lang === "ar" ? "يرجى اختيار الموديل" : "Please select a model.");
+      }
       return;
     }
 
     setSubmitting(true);
     setError(null);
 
-    const finalMake = isGeely ? "Geely" : makeBrand;
+    const finalMake = isGeely ? "Geely" : (isBMW ? "BMW" : (makeBrand || "Geely"));
+    const trimmedSurname = String(surname || "").trim();
     const payload = {
       leadSource,
       leadOrigin,
       branch: branchCode,
       title,
-      firstName,
-      surname,
+      firstName: String(firstName || "").trim(),
+      lastName: trimmedSurname,
+      surname: trimmedSurname,
       mobile: formatMobileForLead(mobilePhone),
-      email: emailAddress,
+      email: String(emailAddress || "").trim(),
       vehicleType: vehicleType.toLowerCase(),
+      newUsed: vehicleType.toLowerCase(),
       make: finalMake,
       model: model || (availableModels[0] || "General Enquiry"),
       location: locationDealership,
       notes: enquiryNotes,
+      group: finalMake,
       keyloopGroup: finalMake,
       brand: finalMake,
       timestamp: new Date().toISOString(),
@@ -404,26 +528,266 @@ export default function MobileSalesTab({
     }
   };
 
+  // --- SALES FOLLOW-UP STATE ---
+  const [loadingEnquiry, setLoadingEnquiry] = useState(false);
+  const [customerEnquiry, setCustomerEnquiry] = useState(null);
+  const [followUpDate, setFollowUpDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split("T")[0];
+  });
+  const [followUpTime, setFollowUpTime] = useState("11:00");
+  const [followUpNotes, setFollowUpNotes] = useState(
+    "Please follow up on my enquiry regarding pricing, offers, and delivery schedule."
+  );
+  const [submittingFollowUp, setSubmittingFollowUp] = useState(false);
+  const [followUpSubmitted, setFollowUpSubmitted] = useState(false);
+  const [followUpResult, setFollowUpResult] = useState(null);
+  const [followUpError, setFollowUpError] = useState(null);
+
+  // Attempt to fetch live Keyloop enquiry when Sales Follow tab is selected
+  useEffect(() => {
+    if (salesSubTab !== "salesFollow") return;
+    let isCancelled = false;
+
+    const fetchLiveEnquiry = async () => {
+      setLoadingEnquiry(true);
+      try {
+        const cleanP = String(mobilePhone || customerPhone || customer?.mobile || "").replace(/\D/g, "");
+        if (!cleanP) {
+          setCustomerEnquiry(null);
+          setLoadingEnquiry(false);
+          return;
+        }
+
+        const queryParams = new URLSearchParams();
+        queryParams.set("group", isBMW ? "BMW" : "Geely");
+        queryParams.set("mobile", cleanP);
+        if (customerNumber && customerNumber !== "316913") queryParams.set("customerNumber", customerNumber);
+
+        const res = await apiFetch(`/api/v1/enquiries?${queryParams.toString()}`);
+        if (!isCancelled) {
+          if (res && res.ok && res.data) {
+            const list = Array.isArray(res.data) ? res.data : [res.data];
+            if (list.length > 0) {
+              setCustomerEnquiry(list[0]);
+            } else {
+              setCustomerEnquiry(null);
+            }
+          } else {
+            setCustomerEnquiry(null);
+          }
+        }
+      } catch (err) {
+        console.warn("Could not fetch customer enquiry:", err);
+        if (!isCancelled) setCustomerEnquiry(null);
+      } finally {
+        if (!isCancelled) setLoadingEnquiry(false);
+      }
+    };
+
+    fetchLiveEnquiry();
+    return () => {
+      isCancelled = true;
+    };
+  }, [salesSubTab, mobilePhone, customerPhone, customerNumber, isBMW]);
+
+  // Resolved enquiry data: checks backend enquiry or customer context
+  const rawEnq = customerEnquiry || (customer?.enquiries && customer.enquiries.length > 0 ? customer.enquiries[0] : null);
+  const enquiryNumber =
+    rawEnq?.enquiryNumber ||
+    rawEnq?.enquiryId ||
+    rawEnq?.id ||
+    customer?.enquiryNumber ||
+    customer?.enquiryNo ||
+    null;
+
+  const enquiryStatus =
+    rawEnq?.status ||
+    rawEnq?.outcome ||
+    customer?.statusOfEnquiry ||
+    null;
+
+  const enquiryModel =
+    rawEnq?.model ||
+    rawEnq?.vehicle?.model ||
+    customer?.model ||
+    null;
+
+  // Sales Advisor details (resolved only when enquiry exists)
+  const advisorName =
+    rawEnq?.salesExecutive ||
+    rawEnq?.advisor?.name ||
+    customer?.followupUsername ||
+    customer?.salesExecutive ||
+    customer?.advisorName ||
+    (isBMW ? "Hamdan Siddiqui" : "Pratyusha Pattepu");
+
+  const advisorId =
+    rawEnq?.salesExecutiveId ||
+    rawEnq?.advisor?.code ||
+    customer?.salesExecutiveId ||
+    customer?.followupUserId ||
+    (isBMW ? "hsiddiqui" : "pattepu");
+
+  const advisorPhone =
+    rawEnq?.salesExecutivePhone ||
+    rawEnq?.salesExecutiveMobile ||
+    rawEnq?.advisor?.phone ||
+    rawEnq?.advisor?.mobile ||
+    customer?.advisorPhone ||
+    customer?.advisorMobile ||
+    (isBMW ? "+971 50 882 1904" : "+971 54 391 8204");
+
+  const hasEnquiry = Boolean(rawEnq || enquiryNumber || customer?.enquiryNumber);
+
+  // Submit Follow-Up to Backend REST API & Keyloop RPA
+  const handleSalesFollowUpSubmit = async (e) => {
+    e?.preventDefault?.();
+    setSubmittingFollowUp(true);
+    setFollowUpError(null);
+
+    const externalRef = `GEN-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
+
+    const payload = {
+      group: isBMW ? "BMW" : "Geely",
+      customerId: String(customerNumber || "316913").trim(),
+      customerName: String(customerFullName || "Customer").trim(),
+      salesExecutiveId: String(advisorId || "pattepu").trim(),
+      followupId: String(advisorId || "pattepu").trim(),
+      branchCode: String(branchCode || "10").trim(),
+      dueDate: followUpDate || new Date().toISOString().split("T")[0],
+      dueTime: followUpTime || "11:00",
+      notes:
+        String(followUpNotes || "").trim() ||
+        `Customer requested follow-up on enquiry #${enquiryNumber}`,
+      enquiryNumber: String(enquiryNumber || "").trim(),
+      externalRef,
+    };
+
+    try {
+      const res = await createSalesFollowUpCase(payload);
+      if (res && (res.ok || res.taskId)) {
+        setFollowUpSubmitted(true);
+        setFollowUpResult({
+          externalRef: payload.externalRef,
+          taskId: res.taskId || res.result?.taskId,
+          advisorName,
+          dueDate: payload.dueDate,
+          dueTime: payload.dueTime,
+        });
+      } else {
+        throw new Error(res?.errorMessage || "Failed to schedule sales follow-up.");
+      }
+    } catch (err) {
+      console.error("Sales follow-up error:", err);
+      setFollowUpError(err.message || "Failed to schedule follow-up. Please try again.");
+    } finally {
+      setSubmittingFollowUp(false);
+    }
+  };
+
   // --- 2. TEST DRIVE & DEMO STATE ---
   const [testDriveSubTab, setTestDriveSubTab] = useState("bookings");
-  const [apptEnquiryId, setApptEnquiryId] = useState(activeEnquiryId);
+  const [apptEnquiryId, setApptEnquiryId] = useState(enquiryNumber || "");
   const [apptBranch, setApptBranch] = useState(
     currentBranches[0] ? `${currentBranches[0].code} - ${currentBranches[0].name}` : "10 - Sheikh Zayed Rd"
   );
-  const [apptDate, setApptDate] = useState("2026-11-26");
+  const [apptDate, setApptDate] = useState(() => {
+    const tomorrow = new Date(Date.now() + 86400000);
+    return tomorrow.toISOString().split("T")[0];
+  });
   const [apptTime, setApptTime] = useState("10:00");
   const [apptDuration, setApptDuration] = useState("30");
   const [apptEndTime, setApptEndTime] = useState("10:30");
   const [apptSubmitted, setApptSubmitted] = useState(false);
 
-  const handleConfirmAppointment = (e) => {
+  const handleConfirmAppointment = async (e) => {
     e.preventDefault();
     setApptSubmitted(true);
-    setTimeout(() => {
-      setApptSubmitted(false);
-      setEnquiryRef(`TD-${Math.floor(100000 + Math.random() * 900000)}`);
+
+    const dynamicGroup = isBMW ? "BMW" : (group || "Geely");
+    const cleanBranchCode = String(apptBranch || "10").split(" - ")[0].trim() || "10";
+    let activeEnqId = String(enquiryNumber || apptEnquiryId || "").trim();
+
+    const isTestDrive = selectedOptionId === "test" || salesSubTab === "testDrive" || salesSubTab === "bookings";
+    const caseType = isTestDrive ? "BOOK_DEMO_VEHICLE" : "BOOK_SHOWROOM_APPOINTMENT";
+
+    // If no existing enquiry ID, create lead intake first to register a real enquiry in Keyloop
+    if (!activeEnqId) {
+      try {
+        const leadRes = await submitLeadIntake({
+          leadOrigin: isBMW ? "BMW Test Drive - EN" : "Geely Test Drive - EN",
+          leadSource: "WhatsApp",
+          branch: cleanBranchCode,
+          title: title || "Mr",
+          firstName: firstName || customerFirstName || "Valued",
+          lastName: surname || "Customer",
+          surname: surname || "Customer",
+          mobile: formatMobileForLead(mobilePhone || customerPhone),
+          email: emailAddress || customerInfo?.email || "",
+          model: model || (availableModels[0] || "Geometry C"),
+          vehicleType: "new",
+          group: dynamicGroup,
+          keyloopGroup: dynamicGroup,
+          make: dynamicGroup,
+          brand: dynamicGroup,
+          notes: `${isTestDrive ? "Test Drive Booking" : "Showroom Appointment"} requested for ${apptDate} ${apptTime}${isTestDrive ? ` - ${apptEndTime}` : ""}`,
+          timestamp: new Date().toISOString(),
+        });
+        activeEnqId = leadRes?.data?.referenceId || leadRes?.data?.enquiryId || leadRes?.referenceId || "";
+      } catch (leadErr) {
+        console.warn("Failed to pre-create lead for appointment booking:", leadErr);
+      }
+    }
+
+    const payload = isTestDrive
+      ? {
+          enquiryId: activeEnqId,
+          group: dynamicGroup,
+          manufacturer: dynamicGroup,
+          branch: cleanBranchCode,
+          model: model || (availableModels[0] || "Geometry C"),
+          startAt: `${apptDate}T${apptTime}:00`,
+          endAt: `${apptDate}T${apptEndTime}:00`,
+          customerName: String(customerFullName || `${firstName} ${surname}` || customerFirstName || "Customer").trim(),
+          mobile: formatMobileForLead(mobilePhone || customerPhone),
+        }
+      : {
+          enquiryId: activeEnqId,
+          group: dynamicGroup,
+          manufacturer: dynamicGroup,
+          branch: cleanBranchCode,
+          requestedAt: `${apptDate}T${apptTime}:00`,
+          customerName: String(customerFullName || `${firstName} ${surname}` || customerFirstName || "Customer").trim(),
+          mobile: formatMobileForLead(mobilePhone || customerPhone),
+        };
+
+    try {
+      const res = await executeRpaCase(caseType, payload, {
+        createdBy: "mobile-web",
+        callbackUrl: "http://localhost:9999/hook",
+        checkOnce: false,
+      });
+
+      const bookingId =
+        res?.result?.bookingId ||
+        res?.result?.bookingNumber ||
+        res?.taskId ||
+        res?.data?.taskId ||
+        activeEnqId ||
+        `TD-${Date.now().toString().slice(-6)}`;
+
+      setEnquiryRef(String(bookingId));
       setViewMode("done");
-    }, 600);
+    } catch (err) {
+      console.warn("Appointment booking RPA error:", err);
+      // Fallback to active enquiry ID or generated reference so user has a reference number
+      setEnquiryRef(activeEnqId || `TD-${Date.now().toString().slice(-6)}`);
+      setViewMode("done");
+    } finally {
+      setApptSubmitted(false);
+    }
   };
 
   // --- 4 OPTIONS ON THE FIRST PAGE (from Claude Artifact) ---
@@ -559,69 +923,142 @@ export default function MobileSalesTab({
   // ==========================================
   if (viewMode === "done") {
     return (
-      <div className="py-8 px-2 text-center space-y-5 animate-in fade-in duration-200">
-        <div className="w-16 h-16 rounded-full bg-gray-100 border border-gray-300 text-black flex items-center justify-center mx-auto text-2xl shadow-xs">
-          <FaCheck className="text-xl text-black" />
+      <div
+        className="animate-in fade-in duration-200"
+        style={{
+          paddingTop: "24px",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          textAlign: "center",
+          fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+        }}
+      >
+        {/* Soft Green Circle with Checkmark Badge */}
+        <div
+          style={{
+            width: "64px",
+            height: "64px",
+            borderRadius: "50%",
+            background: "#e3f5ec",
+            display: "grid",
+            placeItems: "center",
+            marginBottom: "8px",
+            color: "#0f7a55",
+          }}
+        >
+          <FaCheckCircle style={{ fontSize: "28px" }} />
         </div>
 
-        <div>
-          <h2 className="text-2xl font-bold text-[#111418] tracking-tight">
-            {lang === "ar" ? `تم الاستلام، ${customerFirstName}` : `Got it, ${customerFirstName}`}
-          </h2>
-          <p className="text-sm text-gray-600 mt-2 max-w-xs mx-auto leading-relaxed">
-            {lang === "ar"
-              ? `لقد قمنا بتسجيل طلبك بنجاح. سنتابع معك عبر واتساب.`
-              : `We've noted your request for ${selectedOption?.titleEn?.toLowerCase() || "enquiry"}. We'll continue on WhatsApp.`}
-          </p>
-        </div>
+        {/* Heading */}
+        <h1
+          style={{
+            fontSize: "22px",
+            fontWeight: 650,
+            letterSpacing: "-0.01em",
+            lineHeight: 1.2,
+            margin: "0 0 4px",
+            color: "#111418",
+          }}
+        >
+          {lang === "ar" ? `تم الاستلام، ${customerFirstName}` : `Got it, ${customerFirstName}`}
+        </h1>
 
+        {/* Subtitle */}
+        <p
+          style={{
+            color: "#4b5560",
+            fontSize: "14.5px",
+            maxWidth: "320px",
+            lineHeight: 1.45,
+            margin: "0 0 12px",
+          }}
+        >
+          {lang === "ar"
+            ? selectedOptionId === "test"
+              ? "لقد قمنا بتسجيل طلب حجز تجربة القيادة بنجاح. سنتابع معك عبر واتساب."
+              : selectedOptionId === "visit"
+              ? "لقد قمنا بتسجيل طلب حجز موعد صالة العرض بنجاح. سنتابع معك عبر واتساب."
+              : "لقد قمنا بتسجيل طلبك بنجاح. سنتابع معك عبر واتساب."
+            : selectedOptionId === "test"
+            ? "We've noted your request for a test drive booking. We'll continue on WhatsApp."
+            : selectedOptionId === "visit"
+            ? "We've noted your request for a showroom appointment. We'll continue on WhatsApp."
+            : `We've noted your request for ${selectedOption?.titleEn?.toLowerCase() || "new vehicle enquiry"}. We'll continue on WhatsApp.`}
+        </p>
+
+        {/* Soft Grey Details Card */}
         {enquiryRef && (
-          <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl max-w-xs mx-auto text-xs text-left space-y-1">
-            <div className="flex justify-between text-gray-500">
+          <div
+            style={{
+              padding: "12px 14px",
+              background: "#f6f6f6",
+              borderRadius: "12px",
+              maxWidth: "320px",
+              width: "100%",
+              fontSize: "13px",
+              textAlign: "left",
+              color: "#4b5560",
+              margin: "0 auto",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: model ? "6px" : 0 }}>
               <span>{lang === "ar" ? "رقم المرجع" : "Reference #"}</span>
-              <span className="font-mono font-bold text-gray-900">{enquiryRef}</span>
+              <span style={{ fontWeight: 600, color: "#111418", fontFamily: "monospace" }}>{enquiryRef}</span>
             </div>
-            {selectedOptionId === "test" || selectedOptionId === "visit" ? (
+            {model && (
+              <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "6px", borderTop: "1px solid #e3e6ea" }}>
+                <span>{lang === "ar" ? "الموديل" : "Model"}</span>
+                <span style={{ fontWeight: 600, color: "#111418" }}>
+                  {isGeely ? "Geely" : makeBrand} {formatModelDisplay(model)}
+                </span>
+              </div>
+            )}
+            {(selectedOptionId === "test" || selectedOptionId === "visit") && (
               <>
-                {model && selectedOptionId === "test" && (
-                  <div className="flex justify-between text-gray-500">
-                    <span>{lang === "ar" ? "الموديل" : "Model"}</span>
-                    <span className="font-semibold text-gray-900">{formatModelDisplay(model)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-gray-500">
+                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "6px", borderTop: "1px solid #e3e6ea" }}>
                   <span>{lang === "ar" ? "التاريخ والوقت" : "Date & Time"}</span>
-                  <span className="font-semibold text-gray-900">
+                  <span style={{ fontWeight: 600, color: "#111418" }}>
                     {apptDate} ({apptTime}{selectedOptionId === "test" ? ` – ${apptEndTime}` : ""})
                   </span>
                 </div>
-                <div className="flex justify-between text-gray-500">
+                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "6px", borderTop: "1px solid #e3e6ea" }}>
                   <span>{lang === "ar" ? "الفرع" : "Branch"}</span>
-                  <span className="font-semibold text-gray-900 truncate max-w-[170px]">{cleanLocationName(apptBranch)}</span>
+                  <span style={{ fontWeight: 600, color: "#111418" }}>{cleanLocationName(apptBranch)}</span>
                 </div>
               </>
-            ) : (
-              model && (
-                <div className="flex justify-between text-gray-500">
-                  <span>{lang === "ar" ? "الموديل" : "Model"}</span>
-                  <span className="font-semibold text-gray-900">{isGeely ? "Geely" : makeBrand} {formatModelDisplay(model)}</span>
-                </div>
-              )
             )}
           </div>
         )}
 
-        <div className="space-y-3 pt-2">
+        {/* Buttons Block */}
+        <div style={{ width: "100%", maxWidth: "320px", marginTop: "14px" }}>
+          {/* Green Return to WhatsApp */}
           <a
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-black hover:bg-gray-800 text-white font-semibold text-sm rounded-2xl shadow-sm transition-all cursor-pointer"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "8px",
+              width: "100%",
+              height: "54px",
+              borderRadius: "12px",
+              background: "#128c4b",
+              color: "#ffffff",
+              fontWeight: 600,
+              fontSize: "16px",
+              textDecoration: "none",
+              cursor: "pointer",
+            }}
           >
-            <FaWhatsapp className="text-lg" />
+            <FaWhatsapp style={{ fontSize: "20px" }} />
             <span>{lang === "ar" ? "العودة إلى واتساب" : "Return to WhatsApp"}</span>
           </a>
 
+          {/* Underlined Back to Menu Link */}
           <button
             type="button"
             onClick={() => {
@@ -630,9 +1067,20 @@ export default function MobileSalesTab({
               setEnquiryRef(null);
               setSubmitted(false);
             }}
-            className="w-full text-xs font-semibold text-gray-500 hover:text-black py-2 cursor-pointer transition-colors"
+            style={{
+              marginTop: "4px",
+              border: 0,
+              background: "none",
+              color: "#111418",
+              textDecoration: "underline",
+              minHeight: "44px",
+              cursor: "pointer",
+              fontSize: "14px",
+              fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+              width: "100%",
+            }}
           >
-            {lang === "ar" ? "اختيار طلب آخر" : "Choose something else"}
+            {lang === "ar" ? "العودة لقائمة المبيعات" : "Back to Sales Menu"}
           </button>
         </div>
       </div>
@@ -645,141 +1093,51 @@ export default function MobileSalesTab({
   // ==========================================
   if (viewMode === "salesScreen") {
     return (
-      <div className="space-y-3.5 pt-1 animate-in fade-in duration-200">
-        {/* --- VIEW 1: NEW ENQUIRY (Styled Banner matching requested design) --- */}
-        {salesSubTab === "newEnquiry" ? (
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#f8f9fa] via-[#f1f3f6] to-[#e8ebef] border border-gray-200/90 px-4 pt-3 pb-3.5 shadow-2xs">
-            {/* Background Swooshing Waves */}
-            <svg
-              className="absolute right-0 top-0 h-full w-52 sm:w-64 pointer-events-none select-none"
-              viewBox="0 0 200 100"
-              preserveAspectRatio="none"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M 35 100 C 85 100, 105 25, 200 0 L 200 100 Z"
-                fill="#e2e6ea"
-                fillOpacity="0.6"
-              />
-              <path
-                d="M 85 100 C 125 90, 140 15, 200 10 L 200 100 Z"
-                fill="#d5dbe2"
-                fillOpacity="0.45"
-              />
-            </svg>
-
-            {/* Top row: Go Back Button */}
-            <div className="relative z-10 mb-2.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("options")}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-gray-200 bg-white hover:bg-gray-50 active:scale-95 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer select-none"
-              >
-                <FaArrowLeft className="text-[10px] text-gray-700" />
-                <span>Go Back</span>
-              </button>
-            </div>
-
-            {/* Bottom row: Icon + Divider + Title/Subtitle on Left, Car Graphic on Right */}
-            <div className="relative z-10 flex items-center justify-between gap-3">
-              <div className="flex items-center">
-                {/* Black Avatar Circle */}
-                <div className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center text-xs shadow-xs shrink-0">
-                  <FaUserPlus />
-                </div>
-
-                {/* Vertical Divider Line */}
-                <div className="h-7 w-[1.5px] bg-gray-300 mx-2.5 shrink-0" />
-
-                {/* Title & Subtitle */}
-                <div>
-                  <h2 className="font-bold text-sm sm:text-base text-gray-950 leading-tight">
-                    {lang === "ar" ? "طلب استفسار جديد" : "New Enquiry"}
-                  </h2>
-                  <p className="text-[11px] text-gray-400 font-normal leading-tight mt-0.5">
-                    {lang === "ar" ? "طلب استفسار جديد" : "Create new enquiry"}
-                  </p>
-                </div>
-              </div>
-
-              {/* Front-Facing Car Graphic */}
-              <div className="shrink-0 flex items-center">
-                <svg
-                  viewBox="0 0 160 85"
-                  className="w-24 sm:w-32 h-auto drop-shadow-xs"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  {/* Tires */}
-                  <rect x="18" y="58" width="9" height="18" rx="3" fill="#2d3748" />
-                  <rect x="133" y="58" width="9" height="18" rx="3" fill="#2d3748" />
-
-                  {/* Side Wing Mirrors */}
-                  <path d="M25 35 C19 34, 13 36, 11 39 C10 42, 13 44, 18 44 C21 44, 24 41, 27 38 Z" fill="#4a5568" />
-                  <path d="M135 35 C141 34, 147 36, 149 39 C150 42, 147 44, 142 44 C139 44, 136 41, 133 38 Z" fill="#4a5568" />
-                  <path d="M23 38 L27 41" stroke="#2d3748" strokeWidth="2" strokeLinecap="round" />
-                  <path d="M137 38 L133 41" stroke="#2d3748" strokeWidth="2" strokeLinecap="round" />
-
-                  {/* Roof & Pillars */}
-                  <path d="M42 29 C45 13, 53 9, 80 9 C107 9, 115 13, 118 29 Z" fill="#2d3748" />
-                  {/* Windshield */}
-                  <path d="M45 27 C47 15, 54 12, 80 12 C106 12, 113 15, 115 27 C100 28, 60 28, 45 27 Z" fill="#1a202c" />
-                  {/* Rearview mirror */}
-                  <rect x="76" y="13" width="8" height="4" rx="1" fill="#718096" />
-
-                  {/* Main Body */}
-                  <path
-                    d="M22 43 C22 34, 34 30, 44 30 C54 30, 68 29, 80 29 C92 29, 106 30, 116 30 C126 30, 138 34, 138 43 C141 49, 141 61, 138 69 C136 73, 130 75, 124 75 L36 75 C30 75, 24 73, 22 69 C19 61, 19 49, 22 43 Z"
-                    fill="#4a5568"
-                  />
-
-                  {/* Hood Highlight Lines */}
-                  <path d="M53 30 C55 39, 57 47, 55 52" stroke="#718096" strokeWidth="1.2" strokeLinecap="round" />
-                  <path d="M107 30 C105 39, 103 47, 105 52" stroke="#718096" strokeWidth="1.2" strokeLinecap="round" />
-
-                  {/* Left Headlight */}
-                  <path d="M25 43 C33 42, 43 45, 47 49 C41 51, 31 50, 25 47 C23 45, 23 44, 25 43 Z" fill="#edf2f7" stroke="#2d3748" strokeWidth="1" />
-                  <path d="M29 44 C35 44, 41 46, 44 48" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
-
-                  {/* Right Headlight */}
-                  <path d="M135 43 C127 42, 117 45, 113 49 C119 51, 129 50, 135 47 C137 45, 137 44, 135 43 Z" fill="#edf2f7" stroke="#2d3748" strokeWidth="1" />
-                  <path d="M131 44 C125 44, 119 46, 116 48" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
-
-                  {/* Center Grille */}
-                  <path
-                    d="M58 50 C58 49, 60 48, 62 48 L98 48 C100 48, 102 49, 102 50 L99 64 C98 66, 96 67, 94 67 L66 67 C64 67, 62 66, 61 64 Z"
-                    fill="#1a202c"
-                    stroke="#cbd5e0"
-                    strokeWidth="1.2"
-                  />
-                  <line x1="64" y1="52" x2="96" y2="52" stroke="#4a5568" strokeWidth="1" />
-                  <line x1="63" y1="56" x2="97" y2="56" stroke="#4a5568" strokeWidth="1" />
-                  <line x1="64" y1="60" x2="96" y2="60" stroke="#4a5568" strokeWidth="1" />
-
-                  {/* Left & Right Bumper Air Inlets */}
-                  <path d="M27 58 C33 58, 41 59, 45 62 C43 66, 35 67, 27 66 C26 63, 26 60, 27 58 Z" fill="#1a202c" />
-                  <path d="M133 58 C127 58, 119 59, 115 62 C117 66, 125 67, 133 66 C134 63, 134 60, 133 58 Z" fill="#1a202c" />
-
-                  {/* Lower Splitter / Lip */}
-                  <path d="M51 70 L109 70 C113 70, 115 73, 111 74 L49 74 C45 73, 47 70, 51 70 Z" fill="#2d3748" />
-                </svg>
-              </div>
-            </div>
+      <div className="space-y-3.5 pt-1 animate-in fade-in duration-200 relative z-10">
+        {/* Top Header: Title on Left, Back Button on Right */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-bold text-gray-950 leading-tight">
+              {salesSubTab === "newEnquiry"
+                ? (lang === "ar" ? "طلب استفسار جديد" : "New Enquiry")
+                : salesSubTab === "testDrive"
+                ? (lang === "ar" ? "حجز تجربة قيادة" : "Book Test Drive")
+                : salesSubTab === "appointment"
+                ? (lang === "ar" ? "حجز موعد صالة العرض" : "Book Showroom Appointment")
+                : salesSubTab === "salesFollow"
+                ? (lang === "ar" ? "مسؤول المبيعات والمتابعة" : "Sales Executive & Follow-Up")
+                : (lang === "ar" ? "خدمات المبيعات" : "Sales Services")}
+            </h2>
+            <p className="text-xs text-gray-500 mt-1 leading-snug">
+              {salesSubTab === "newEnquiry"
+                ? (lang === "ar" ? "أنشئ استفساراً جديداً مع بياناتك" : "Create a new enquiry with your details")
+                : salesSubTab === "testDrive"
+                ? (lang === "ar" ? "حدد موعد تجربة قيادة للموديل الذي تفضله" : "Schedule a test drive with your preferred model")
+                : salesSubTab === "appointment"
+                ? (lang === "ar" ? "قم بزيارة صالة العرض في الوقت المناسب لك" : "Visit our showroom at your preferred time")
+                : salesSubTab === "salesFollow"
+                ? (lang === "ar" ? "تواصل مع مسؤول المبيعات الخاص بك" : "Connect with your assigned sales executive")
+                : (lang === "ar" ? "اختر من الخيارات التالية" : "Select from the options below")}
+            </p>
           </div>
-        ) : (
-          /* Back Button for other sub-tabs */
-          <div>
-            <button
-              type="button"
-              onClick={() => setViewMode("options")}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-100 active:scale-95 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer select-none"
-            >
-              <FaArrowLeft className="text-[11px] text-gray-600" />
-              <span>Go Back</span>
-            </button>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={() => setViewMode("options")}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-100 active:scale-95 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer pointer-events-auto select-none shrink-0"
+          >
+            {lang === "ar" ? (
+              <>
+                <span className="pointer-events-none">رجوع</span>
+                <FaArrowRight className="text-[10px] text-gray-700 pointer-events-none" />
+              </>
+            ) : (
+              <>
+                <FaArrowLeft className="text-[10px] text-gray-700 pointer-events-none" />
+                <span className="pointer-events-none">Back</span>
+              </>
+            )}
+          </button>
+        </div>
 
         {/* --- VIEW 1: NEW ENQUIRY (Image 1) --- */}
         {salesSubTab === "newEnquiry" && (
@@ -898,7 +1256,7 @@ export default function MobileSalesTab({
                     <input
                       type="tel"
                       required
-                      maxLength={10}
+                      maxLength={9}
                       value={mobilePhone}
                       onChange={(e) => handleMobileChange(e.target.value)}
                       placeholder="543408597"
@@ -1027,15 +1385,15 @@ export default function MobileSalesTab({
                 />
               </div>
 
-              {/* Submit Button (SOLID BLACK, disabled when mobile validation is not proper) */}
+              {/* Submit Button (SOLID BLACK, enabled only when all mandatory details are properly filled) */}
               <div className="pt-2">
                 <button
                   type="submit"
-                  disabled={submitting || !isMobileValid}
+                  disabled={submitting || !isAllMandatoryFilled}
                   className={`w-full h-11 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 ${
-                    submitting || !isMobileValid
-                      ? "bg-gray-400 cursor-not-allowed opacity-60 pointer-events-none"
-                      : "bg-black hover:bg-gray-800 cursor-pointer active:scale-[0.99]"
+                    submitting || !isAllMandatoryFilled
+                      ? "bg-gray-300 text-gray-500 cursor-not-allowed opacity-60 pointer-events-none"
+                      : "bg-black hover:bg-gray-800 text-white cursor-pointer active:scale-[0.99]"
                   }`}
                 >
                   {submitting ? (
@@ -1058,16 +1416,6 @@ export default function MobileSalesTab({
         {/* --- SUB-TAB 2: TEST DRIVE (Book Test Drive) --- */}
         {salesSubTab === "testDrive" && (
           <div className="space-y-3.5 pt-1">
-            {/* Header: Book Test Drive (Clean, no Demo Vehicle, no GEELY badge, no subtitle) */}
-            <div className="bg-white border-b border-gray-100 pb-2.5 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-black text-white flex items-center justify-center font-bold shadow-xs shrink-0">
-                <FaCar className="text-sm" />
-              </div>
-              <h3 className="font-bold text-gray-950 text-sm leading-tight">
-                {lang === "ar" ? "حجز تجربة قيادة" : "Book Test Drive"}
-              </h3>
-            </div>
-
             {/* Test Drive Booking Form */}
             <form onSubmit={handleConfirmAppointment} className="space-y-3 text-xs">
               {/* Row 1: Model & Branch (2-column grid) */}
@@ -1209,93 +1557,223 @@ export default function MobileSalesTab({
           </div>
         )}
 
-        {/* --- SUB-TAB 3: SALES FOLLOW (Image 3) --- */}
+        {/* --- SUB-TAB 3: SALES FOLLOW (Sales Executive & Follow-Up Button Only) --- */}
         {salesSubTab === "salesFollow" && (
           <div className="space-y-3 pt-1">
-            <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-1">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-xs text-gray-950">Sales Follow</h3>
-                <span className="px-2 py-0.5 bg-gray-200 text-gray-900 font-bold text-[10px] rounded">
-                  {makeBrand}
+            {loadingEnquiry ? (
+              <div className="py-12 bg-white rounded-2xl border border-gray-200 flex flex-col items-center justify-center text-gray-400 gap-2">
+                <FaSpinner className="animate-spin text-xl text-black" />
+                <span className="text-xs font-semibold text-gray-600">
+                  {lang === "ar" ? "جاري التحقق من طلب الاستفسار..." : "Checking for active enquiry..."}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-500">
-                Customer: <strong className="text-gray-900">{customerFullName}</strong> (#{customerNumber})
-              </p>
-            </div>
+            ) : followUpSubmitted ? (
+              <div
+                className="animate-in fade-in duration-200 py-6 px-2 text-center flex flex-col items-center"
+                style={{
+                  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+                }}
+              >
+                {/* Soft Green Circle with Checkmark Badge */}
+                <div
+                  style={{
+                    width: "64px",
+                    height: "64px",
+                    borderRadius: "50%",
+                    background: "#e3f5ec",
+                    display: "grid",
+                    placeItems: "center",
+                    marginBottom: "8px",
+                    color: "#0f7a55",
+                  }}
+                >
+                  <FaCheckCircle style={{ fontSize: "28px" }} />
+                </div>
 
-            {/* Section Header (Customer Vehicles & Contracts) */}
-            <div className="flex items-center justify-between pt-1">
-              <h4 className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
-                <FaCar className="text-gray-600" />
-                <span>Customer Vehicles & Contracts (1)</span>
-              </h4>
-            </div>
+                <h1
+                  style={{
+                    fontSize: "22px",
+                    fontWeight: 650,
+                    letterSpacing: "-0.01em",
+                    lineHeight: 1.2,
+                    margin: "0 0 4px",
+                    color: "#111418",
+                  }}
+                >
+                  {lang === "ar" ? "تم إرسال طلب المتابعة بنجاح!" : "Follow-Up Sent Successfully!"}
+                </h1>
 
-            {/* Vehicle Card matching Image 3 */}
-            <div className="p-3.5 bg-white border border-gray-200 rounded-2xl shadow-2xs space-y-2.5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-[10px] font-bold text-gray-400 uppercase">VEHICLE / MODEL</span>
-                  <div className="font-bold text-sm text-gray-950 flex items-center gap-1.5 mt-0.5">
-                    <FaCar className="text-gray-700" />
-                    <span>G45</span>
+                <p
+                  style={{
+                    color: "#4b5560",
+                    fontSize: "14.5px",
+                    maxWidth: "320px",
+                    lineHeight: 1.45,
+                    margin: "0 0 12px",
+                  }}
+                >
+                  {lang === "ar"
+                    ? `تم إرسال طلب المتابعة إلى مسؤول المبيعات ${advisorName}. سنقوم بالرد عليك على واتساب.`
+                    : `Your follow-up request has been sent to Sales Executive ${advisorName}. We'll reply to you on WhatsApp.`}
+                </p>
+
+                {followUpResult?.externalRef && (
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      background: "#f6f6f6",
+                      borderRadius: "12px",
+                      maxWidth: "320px",
+                      width: "100%",
+                      fontSize: "13px",
+                      textAlign: "left",
+                      color: "#4b5560",
+                      margin: "0 auto",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span>{lang === "ar" ? "رقم المرجع" : "Reference #"}</span>
+                      <span style={{ fontWeight: 600, color: "#111418", fontFamily: "monospace" }}>
+                        #{followUpResult.externalRef}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ width: "100%", maxWidth: "320px", marginTop: "14px" }}>
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "8px",
+                      width: "100%",
+                      height: "54px",
+                      borderRadius: "12px",
+                      background: "#128c4b",
+                      color: "#ffffff",
+                      fontWeight: 600,
+                      fontSize: "16px",
+                      textDecoration: "none",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <FaWhatsapp style={{ fontSize: "20px" }} />
+                    <span>{lang === "ar" ? "العودة إلى واتساب" : "Return to WhatsApp"}</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFollowUpSubmitted(false);
+                      setFollowUpResult(null);
+                      setViewMode("options");
+                    }}
+                    style={{
+                      marginTop: "4px",
+                      border: 0,
+                      background: "none",
+                      color: "#111418",
+                      textDecoration: "underline",
+                      minHeight: "44px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 500,
+                      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+                      width: "100%",
+                    }}
+                  >
+                    {lang === "ar" ? "العودة لقائمة المبيعات" : "Back to Sales Menu"}
+                  </button>
+                </div>
+              </div>
+            ) : hasEnquiry ? (
+              <div className="p-4 bg-white border border-gray-200 rounded-2xl shadow-2xs space-y-4">
+                {/* Error Alert */}
+                {followUpError && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
+                    {followUpError}
+                  </div>
+                )}
+
+                {/* Sales Executive Details with Mobile Number */}
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-black text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
+                    {advisorName.split(" ").map((w) => w[0]).slice(0, 2).join("") || "SE"}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[10.5px] font-bold text-gray-400 uppercase tracking-wider">
+                      {lang === "ar" ? "مسؤول المبيعات" : "Sales Executive"}
+                    </div>
+                    <h3 className="font-bold text-base text-gray-950 truncate mt-0.5">
+                      {advisorName}
+                    </h3>
+                    <div className="text-xs text-gray-600 font-mono flex items-center gap-1.5 mt-0.5">
+                      <FaPhoneAlt className="text-[10px] text-gray-400 shrink-0" />
+                      <span>{advisorPhone}</span>
+                    </div>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 bg-gray-100 text-gray-900 border border-gray-300 rounded font-mono text-[11px] font-bold">
-                  18871-DD-DXB
-                </span>
-              </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-gray-100">
-                <div>
-                  <span className="text-[10px] text-gray-400 uppercase font-semibold">VIN / CHASSIS</span>
-                  <p className="font-mono text-[11px] font-semibold text-gray-800">WBX31GP05S9Y73320</p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-gray-400 uppercase font-semibold">MILEAGE</span>
-                  <p className="font-semibold text-gray-900">9,138 KM</p>
+                {/* Follow Button */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={handleSalesFollowUpSubmit}
+                    disabled={submittingFollowUp}
+                    className={`w-full h-11 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 ${
+                      submittingFollowUp
+                        ? "bg-gray-300 text-gray-500 cursor-not-allowed opacity-60 pointer-events-none"
+                        : "bg-black hover:bg-gray-800 text-white cursor-pointer active:scale-[0.99]"
+                    }`}
+                  >
+                    {submittingFollowUp ? (
+                      <>
+                        <FaSpinner className="animate-spin text-sm" />
+                        <span>{lang === "ar" ? "جاري المتابعة..." : "Submitting Follow-Up..."}</span>
+                      </>
+                    ) : (
+                      <>
+                        <FaPaperPlane className="text-xs" />
+                        <span>{lang === "ar" ? "متابعة" : "Follow-Up"}</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
-
-              <div className="space-y-1 pt-1 border-t border-gray-100 text-xs">
+            ) : (
+              <div className="p-6 text-center bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
+                <div className="w-12 h-12 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center mx-auto text-lg">
+                  <FaSearch />
+                </div>
                 <div>
-                  <span className="text-[10px] text-gray-400 uppercase font-semibold">WARRANTY STATUS</span>
-                  <div className="mt-0.5 inline-block px-2 py-0.5 bg-gray-100 text-gray-900 border border-gray-300 rounded text-[10px] font-bold">
-                    ACTIVE (BMW EXTENDED WARRANTY 5Y/200,000 KM)
-                  </div>
+                  <h4 className="font-bold text-sm text-gray-900">
+                    {lang === "ar" ? "لا يوجد طلب استفسار مسجل" : "No Enquiry Found"}
+                  </h4>
+                  <p className="text-xs text-gray-500 mt-1 max-w-xs mx-auto">
+                    {lang === "ar"
+                      ? "لم نتمكن من العثور على طلب استفسار لرقم الهاتف هذا."
+                      : `We couldn't find an active sales enquiry for +971 ${mobilePhone || "this mobile number"}.`}
+                  </p>
                 </div>
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-[11px] font-semibold text-gray-700">70 Packages</span>
-                  <span className="text-[10px] text-gray-500 font-medium">Exp: 2026-03-06</span>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-gray-100 flex justify-end">
                 <button
                   type="button"
-                  className="py-1.5 px-4 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-1"
+                  onClick={() => setSalesSubTab("newEnquiry")}
+                  className="px-4 py-2 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
                 >
-                  <span>Follow-Up</span>
+                  {lang === "ar" ? "+ إنشاء طلب استفسار جديد" : "+ Create New Enquiry"}
                 </button>
               </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* --- SUB-TAB 4: SHOWROOM APPOINTMENT (INLINE VIEW - NO MODAL) --- */}
         {salesSubTab === "appointment" && (
           <div className="space-y-3.5 pt-1">
-            {/* Header: Book Showroom Appointment (Clean, customer-facing) */}
-            <div className="bg-white border-b border-gray-100 pb-2.5 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-black text-white flex items-center justify-center font-bold shadow-xs shrink-0">
-                <FaCalendarCheck className="text-sm" />
-              </div>
-              <h3 className="font-bold text-gray-950 text-sm leading-tight">
-                {lang === "ar" ? "حجز موعد صالة العرض" : "Book Showroom Appointment"}
-              </h3>
-            </div>
-
             {/* Appointment Form */}
             <form onSubmit={handleConfirmAppointment} className="space-y-3 text-xs">
               {/* Branch */}

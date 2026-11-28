@@ -167,6 +167,10 @@ body {
   }
 }
 
+.tabs button:not([aria-pressed="true"]):hover {
+  background-color: #f3f4f6 !important;
+}
+
 /* Option Cards matching Claude Artifact (.opt) */
 .opt {
   display: flex;
@@ -183,8 +187,9 @@ body {
   transition: border-color 0.15s ease, background 0.15s ease;
   user-select: none;
 }
-.opt:hover {
+.opt:hover:not([aria-pressed="true"]):not(.selected) {
   border-color: #c9cdd2;
+  background-color: #f9fafb;
 }
 .opt[aria-pressed="true"],
 .opt.selected {

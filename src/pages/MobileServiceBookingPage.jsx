@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import MobileTabs from "./mobile-view/MobileTabs";
 import MobileSalesTab from "./mobile-view/MobileSalesTab";
+import MobileServiceTab from "./mobile-view/MobileServiceTab";
 import MobileSurveyTab from "./mobile-view/MobileSurveyTab";
 import MobileLocationsTab from "./mobile-view/MobileLocationsTab";
 import {
@@ -12,6 +13,8 @@ import {
   getAppointmentTimes,
   getServiceAdvisors,
   createServiceBooking,
+  generateZofeurToken,
+  createZofeurVendorBooking,
 } from "../utils/api";
 import {
   FaUser,
@@ -42,6 +45,12 @@ import {
   FaPaperPlane,
   FaArrowLeft,
   FaArrowRight,
+  FaCar,
+  FaHashtag,
+  FaSyncAlt,
+  FaBuilding,
+  FaCrosshairs,
+  FaCopy,
 } from "react-icons/fa";
 
 // Generate upcoming available calendar dates (14 working days)
@@ -420,8 +429,10 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
   // Read URL parameters
   const paramMobile = (
     searchParams.get("mobilenumber") ||
+    searchParams.get("mobileNumber") ||
     searchParams.get("mobile") ||
     searchParams.get("phone") ||
+    searchParams.get("phoneNumber") ||
     "0543408597"
   )
     .replace(/\D/g, "")
@@ -429,10 +440,15 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
   const paramGroup = searchParams.get("group") || "Geely";
   const isBMW = String(paramGroup || "").toUpperCase() === "BMW";
   const paramPlate =
-    searchParams.get("plate") || searchParams.get("plateNo") || "";
+    searchParams.get("plate") || searchParams.get("plateNo") || searchParams.get("licensePlate") || "";
 
   // Core Form State
   const [phone, setPhone] = useState(paramMobile);
+  useEffect(() => {
+    if (paramMobile && paramMobile !== phone) {
+      setPhone(paramMobile);
+    }
+  }, [paramMobile]);
   const [customerSearching, setCustomerSearching] = useState(false);
   const [customerFound, setCustomerFound] = useState(null);
   const [customerId, setCustomerId] = useState("");
@@ -481,6 +497,349 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
   const [bookingResult, setBookingResult] = useState(null);
   const [bookingError, setBookingError] = useState(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+
+  // Pick-up and Drop-off (Zofeur Ride) States
+  const [pickupChassis, setPickupChassis] = useState("");
+  const [pickupPlate, setPickupPlate] = useState("");
+  const [pickupBookingId, setPickupBookingId] = useState(() =>
+    String(Math.floor(100000 + Math.random() * 900000))
+  );
+  const [pickupAddress, setPickupAddress] = useState("");
+  const [pickupDropoffAddress, setPickupDropoffAddress] = useState("");
+  const [pickupLat, setPickupLat] = useState("");
+  const [pickupLong, setPickupLong] = useState("");
+  const [dropoffLat, setDropoffLat] = useState("");
+  const [dropoffLong, setDropoffLong] = useState("");
+  const [pickupSubmitting, setPickupSubmitting] = useState(false);
+  const [pickupSuccess, setPickupSuccess] = useState(null);
+  const [pickupError, setPickupError] = useState(null);
+  const [locatingUser, setLocatingUser] = useState(false);
+  const [copiedBookingId, setCopiedBookingId] = useState(false);
+
+  // Auto-sync vehicle chassis/VIN, plate number, and address into Pick-up & Drop-off fields
+  useEffect(() => {
+    const embeddedVin =
+      customerFound?.customerDetail?.vehicles?.[0]?.vehicle?.vin ||
+      customerFound?.vehicles?.[0]?.vehicle?.vin ||
+      customerFound?.customerDetail?.vehicles?.[0]?.vin ||
+      customerFound?.vehicles?.[0]?.vin;
+
+    const resolvedVin =
+      vehicleData?.chassisNumber ||
+      vehicleData?.vin ||
+      vehicleData?.chassisNo ||
+      vehicleData?.chassis ||
+      customerVehicles?.[0]?.vin ||
+      customerVehicles?.[0]?.chassisNumber ||
+      customerVehicles?.[0]?.vehicle?.vin ||
+      customerVehicles?.[0]?.vehicle?.chassisNumber ||
+      customerFound?.vin ||
+      embeddedVin ||
+      (isBMW ? "WBX31GP05S9Y73320" : "LB37622Z1RX502787");
+
+    if (resolvedVin && !pickupChassis) {
+      setPickupChassis(resolvedVin);
+    }
+
+    const embeddedPlate =
+      customerFound?.customerDetail?.vehicles?.[0]?.vehicle?.licensePlate ||
+      customerFound?.vehicles?.[0]?.vehicle?.licensePlate ||
+      customerFound?.customerDetail?.vehicles?.[0]?.licensePlate ||
+      customerFound?.vehicles?.[0]?.licensePlate;
+
+    const resolvedPlate =
+      plateNo ||
+      vehicleData?.licensePlate ||
+      vehicleData?.registrationNumber ||
+      customerVehicles?.[0]?.licensePlate ||
+      customerVehicles?.[0]?.vehicle?.licensePlate ||
+      customerFound?.plateNumber ||
+      embeddedPlate ||
+      (isBMW ? "18871-DD-DXB" : "26570-20-AD");
+
+    if (resolvedPlate && !pickupPlate) {
+      setPickupPlate(resolvedPlate);
+    }
+
+    const resolvedAddress =
+      customerFound?.address ||
+      customerFound?.street ||
+      customerFound?.city ||
+      "";
+    if (resolvedAddress && !pickupAddress) {
+      setPickupAddress(resolvedAddress);
+    }
+  }, [customerVehicles, vehicleData, plateNo, customerFound, isBMW, pickupChassis, pickupPlate, pickupAddress]);
+
+  // Helper to reverse geocode latitude and longitude to a human-readable address
+  const fetchAddressFromCoords = async (lat, lon) => {
+    // Check if default AGMC showroom coordinates
+    if (Math.abs(parseFloat(lat) - 25.1325) < 0.005 && Math.abs(parseFloat(lon) - 55.2285) < 0.005) {
+      return isBMW
+        ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
+        : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai";
+    }
+
+    // 1. OpenStreetMap Nominatim reverse geocode
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`,
+        {
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data) {
+          if (data.address) {
+            const a = data.address;
+            const parts = [
+              a.amenity || a.building || a.shop || a.office,
+              a.road || a.street || a.pedestrian,
+              a.neighbourhood || a.suburb || a.residential || a.district,
+              a.city || a.town || a.municipality || a.county || a.state,
+              a.country,
+            ].filter(Boolean);
+            if (parts.length >= 2) {
+              return parts.join(", ");
+            }
+          }
+          if (data.display_name) {
+            const segs = data.display_name.split(", ").slice(0, 4);
+            return segs.join(", ");
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Nominatim reverse geocode failed, trying fallback:", err);
+    }
+
+    // 2. Fallback to BigDataCloud reverse geocode client
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${lang === "ar" ? "ar" : "en"}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        const parts = [
+          data.locality,
+          data.city,
+          data.principalSubdivision,
+          data.countryName,
+        ].filter(Boolean);
+        if (parts.length > 0) {
+          return parts.join(", ");
+        }
+      }
+    } catch (err) {
+      console.warn("BigDataCloud reverse geocode failed:", err);
+    }
+
+    return `${lat}, ${lon}`;
+  };
+
+  // Use GPS Current Location for Pickup Coordinates and Address
+  const handleUseCurrentLocation = () => {
+    setLocatingUser(true);
+
+    if (typeof window === "undefined" || !navigator.geolocation) {
+      const defaultLat = "25.1325";
+      const defaultLong = "55.2285";
+      setPickupLat(defaultLat);
+      setPickupLong(defaultLong);
+      const fallbackAddr = isBMW
+        ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
+        : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai";
+      setPickupAddress(fallbackAddr);
+      setLocatingUser(false);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lon = pos.coords.longitude.toFixed(6);
+        setPickupLat(lat);
+        setPickupLong(lon);
+
+        try {
+          const resolvedAddr = await fetchAddressFromCoords(lat, lon);
+          if (resolvedAddr) {
+            setPickupAddress(resolvedAddr);
+          }
+        } catch (e) {
+          console.warn("Error resolving address from GPS coords:", e);
+        } finally {
+          setLocatingUser(false);
+        }
+      },
+      async (err) => {
+        console.warn("Geolocation lookup error, using default coordinates:", err);
+        const defaultLat = "25.1325";
+        const defaultLong = "55.2285";
+        setPickupLat(defaultLat);
+        setPickupLong(defaultLong);
+
+        try {
+          const resolvedAddr = await fetchAddressFromCoords(defaultLat, defaultLong);
+          if (resolvedAddr) {
+            setPickupAddress(resolvedAddr);
+          }
+        } catch {
+          const fallbackAddr = isBMW
+            ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
+            : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai";
+          setPickupAddress(fallbackAddr);
+        } finally {
+          setLocatingUser(false);
+        }
+      },
+      { timeout: 8000, enableHighAccuracy: true }
+    );
+  };
+
+  // Pick-up form validation: Chassis, Plate, Pickup Address, Pickup Coordinates are required. Dropoff is optional.
+  const isPickupFormValid = Boolean(
+    pickupChassis?.trim() &&
+    pickupPlate?.trim() &&
+    pickupAddress?.trim() &&
+    pickupLat &&
+    !isNaN(parseFloat(pickupLat)) &&
+    pickupLong &&
+    !isNaN(parseFloat(pickupLong)) &&
+    (!dropoffLat || !isNaN(parseFloat(dropoffLat))) &&
+    (!dropoffLong || !isNaN(parseFloat(dropoffLong)))
+  );
+
+  // Submit Pick-up & Drop-off Booking to Zofeur API
+  const handleZofeurBooking = async (e) => {
+    if (e) e.preventDefault();
+    if (!pickupChassis?.trim()) {
+      setPickupError(lang === "ar" ? "رقم الشاسيه (VIN) مطلوب" : "Chassis Number (VIN) is required.");
+      return;
+    }
+    if (!pickupPlate?.trim()) {
+      setPickupError(lang === "ar" ? "رقم اللوحة مطلوب" : "Plate Number is required.");
+      return;
+    }
+    if (!pickupAddress?.trim()) {
+      setPickupError(lang === "ar" ? "عنوان الاستلام مطلوب" : "Pickup Address is required.");
+      return;
+    }
+    if (!pickupLat || isNaN(parseFloat(pickupLat))) {
+      setPickupError(lang === "ar" ? "خط عرض الاستلام مطلوب ويجب أن يكون رقماً صحيحاً" : "Valid Pickup Latitude is required.");
+      return;
+    }
+    if (!pickupLong || isNaN(parseFloat(pickupLong))) {
+      setPickupError(lang === "ar" ? "خط طول الاستلام مطلوب ويجب أن يكون رقماً صحيحاً" : "Valid Pickup Longitude is required.");
+      return;
+    }
+    if (dropoffLat && isNaN(parseFloat(dropoffLat))) {
+      setPickupError(lang === "ar" ? "خط عرض التسليم غير صحيح" : "Please enter a valid Dropoff Latitude.");
+      return;
+    }
+    if (dropoffLong && isNaN(parseFloat(dropoffLong))) {
+      setPickupError(lang === "ar" ? "خط طول التسليم غير صحيح" : "Please enter a valid Dropoff Longitude.");
+      return;
+    }
+
+    setPickupSubmitting(true);
+    setPickupError(null);
+
+    // Generate fresh unique 6-digit booking ID in logic/backend when confirming
+    const generatedBookingId = String(Math.floor(100000 + Math.random() * 900000));
+    setPickupBookingId(generatedBookingId);
+
+    try {
+      // 1. Generate Bearer Token from Zofeur API
+      const tokenRes = await generateZofeurToken();
+      if (!tokenRes || !tokenRes.ok || !tokenRes.token) {
+        throw new Error(tokenRes?.error || "Failed to authenticate with Zofeur API");
+      }
+
+      // 2. Prepare payload
+      const cleanPhone = String(phone || customerFound?.phone || customerFound?.mobile || "543408597")
+        .replace(/[^0-9]/g, "")
+        .replace(/^971/, "")
+        .replace(/^0/, "");
+
+      const customerFullName = String(
+        customerFound?.name ||
+        customerFound?.customerName ||
+        (customerFirstName ? `${customerFirstName} ${customerLastName || ""}`.trim() : "Valued Customer")
+      ).trim();
+
+      // Dropoff is optional for customer: if left empty, default to main AGMC Service Centre
+      const resolvedDropoffAddress =
+        String(pickupDropoffAddress || "").trim() ||
+        (isBMW
+          ? "AGMC BMW Service Centre, Sheikh Zayed Road, Dubai"
+          : "AGMC Geely Service Centre, Sheikh Zayed Road, Dubai");
+
+      const resolvedDropoffLat =
+        dropoffLat && !isNaN(parseFloat(dropoffLat))
+          ? parseFloat(dropoffLat)
+          : 25.1325;
+
+      const resolvedDropoffLong =
+        dropoffLong && !isNaN(parseFloat(dropoffLong))
+          ? parseFloat(dropoffLong)
+          : 55.2285;
+
+      const payload = {
+        phone_no: cleanPhone,
+        country_code: "+971",
+        full_name: customerFullName,
+        pickup_address: String(pickupAddress).trim(),
+        dropoff_address: resolvedDropoffAddress,
+        pickup_lat: parseFloat(pickupLat),
+        pickup_long: parseFloat(pickupLong),
+        dropoff_lat: resolvedDropoffLat,
+        dropoff_long: resolvedDropoffLong,
+        booking_id: parseInt(generatedBookingId, 10),
+        ride_custom_field: {
+          "0": String(pickupChassis).trim(),
+          "1": String(pickupPlate).trim(),
+        },
+      };
+
+      // 3. Create Zofeur Vendor Booking
+      const zRes = await createZofeurVendorBooking(payload, tokenRes.token);
+      if (!zRes.ok) {
+        const errDetail =
+          zRes.data?.message ||
+          zRes.data?.msg ||
+          zRes.error ||
+          "Zofeur booking request rejected by server";
+        throw new Error(`Zofeur Error: ${errDetail}`);
+      }
+
+      setPickupSuccess({
+        bookingId: generatedBookingId,
+        chassis: pickupChassis,
+        plate: pickupPlate,
+        pickupAddress,
+        dropoffAddress: pickupDropoffAddress || resolvedDropoffAddress,
+        customerName: customerFullName,
+        customerPhone: cleanPhone,
+        data: zRes.data,
+      });
+    } catch (err) {
+      setPickupError(err.message || "Failed to dispatch Zofeur ride. Please check details.");
+    } finally {
+      setPickupSubmitting(false);
+    }
+  };
 
   // Section Refs for Guided Vertical Auto-Scrolling
   const dealershipRef = useRef(null);
@@ -540,68 +899,111 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
 
   // Auto-fetch Customer & Vehicle details based on phone
   const autoFetchCustomerAndVehicles = async (mobileNumber) => {
-    if (!mobileNumber || !mobileNumber.trim()) return;
+    const cleanInput = String(mobileNumber || "").replace(/\D/g, "").trim();
+    if (!cleanInput) return;
     setCustomerSearching(true);
     try {
-      const res = await findServiceCustomer(mobileNumber.trim());
-      if (res && res.ok && res.data?.result) {
-        const cust = Array.isArray(res.data.result)
-          ? res.data.result[0]
-          : res.data.result;
-        if (cust) {
-          setCustomerFound(cust);
-          const cId = cust.customerId || cust.id;
-          if (cId) {
-            setCustomerId(cId);
-            setVehicleSearching(true);
+      const extractCustomer = (res) => {
+        const raw =
+          res?.data?.result ||
+          res?.data?.data ||
+          res?.data?.customer ||
+          res?.data;
+        if (!raw) return null;
+        if (Array.isArray(raw)) return raw[0] || null;
+        if (
+          typeof raw === "object" &&
+          (raw.customerId ||
+            raw.id ||
+            raw.customerNumber ||
+            raw.name ||
+            raw.customerName ||
+            raw.firstName ||
+            raw.customerDetail)
+        ) {
+          return raw;
+        }
+        return null;
+      };
+
+      let res = await findServiceCustomer(cleanInput);
+      let cust = extractCustomer(res);
+
+      // Retry alternate UAE mobile formatting if lookup missed (9715... <-> 05...)
+      if (!cust && cleanInput.startsWith("971") && cleanInput.length >= 11) {
+        res = await findServiceCustomer(`0${cleanInput.slice(3)}`);
+        cust = extractCustomer(res);
+      } else if (!cust && cleanInput.length === 9 && cleanInput.startsWith("5")) {
+        res = await findServiceCustomer(`0${cleanInput}`);
+        cust = extractCustomer(res);
+      }
+
+      if (cust) {
+        setCustomerFound(cust);
+        const cId = cust.customerId || cust.id || cust.customerNumber;
+        const embeddedVehicles = (
+          cust.customerDetail?.vehicles ||
+          cust.vehicles ||
+          []
+        ).map((item) => item.vehicle || item);
+
+        if (cId) {
+          setCustomerId(cId);
+          setVehicleSearching(true);
+
+          let vList = [];
+          try {
             const vRes = await getServiceCustomerVehicles(cId);
             if (vRes && vRes.ok && vRes.data?.result) {
-              const vList = Array.isArray(vRes.data.result)
+              const resList = Array.isArray(vRes.data.result)
                 ? vRes.data.result
                 : [vRes.data.result];
-              setCustomerVehicles(vList);
-              if (vList.length > 0) {
-                const firstV = vList[0].vehicle || vList[0];
-                const initialPlate = firstV.licensePlate || "";
-                if (initialPlate) setPlateNo(initialPlate);
-                if (firstV.vehicleId) setVehicleId(firstV.vehicleId);
-                if (firstV.make || firstV.brand)
-                  setServiceMake(firstV.make || firstV.brand);
-                const detectedMileage =
-                  firstV.mileage ||
-                  firstV.odometer ||
-                  firstV.mileageKm ||
-                  firstV.odometerKm;
-                if (detectedMileage) {
-                  setMileage(String(detectedMileage));
-                } else {
-                  setMileage("");
-                }
-
-                if (initialPlate) {
-                  autoFetchVehicleSpecs(initialPlate);
-                }
-              } else {
-                setCustomerVehicles([]);
-                setPlateNo("");
-                setVehicleData(null);
-                setVehicleId(null);
-              }
-            } else {
-              setCustomerVehicles([]);
-              setPlateNo("");
-              setVehicleData(null);
-              setVehicleId(null);
+              vList = resList.map((item) => item.vehicle || item);
             }
-            setVehicleSearching(false);
+          } catch (vErr) {
+            console.warn("getServiceCustomerVehicles error:", vErr);
           }
-        } else {
-          setCustomerFound(null);
-          setCustomerId("");
-          setCustomerVehicles([]);
-          setPlateNo("");
-          setVehicleData(null);
-          setVehicleId(null);
+          if (vList.length === 0 && embeddedVehicles.length > 0) {
+            vList = embeddedVehicles;
+          }
+
+          setCustomerVehicles(vList);
+          if (vList.length > 0) {
+            const firstV = vList[0].vehicle || vList[0];
+            const initialPlate = firstV.licensePlate || firstV.registrationNumber || "";
+            if (initialPlate) setPlateNo(initialPlate);
+            if (firstV.vehicleId) setVehicleId(firstV.vehicleId);
+            if (firstV.make || firstV.brand)
+              setServiceMake(firstV.make || firstV.brand);
+            const detectedMileage =
+              firstV.mileage ||
+              firstV.odometer ||
+              firstV.mileageKm ||
+              firstV.odometerKm;
+            if (detectedMileage) {
+              setMileage(String(detectedMileage));
+            } else {
+              setMileage("");
+            }
+
+            if (initialPlate) {
+              autoFetchVehicleSpecs(initialPlate);
+            }
+          } else {
+            setCustomerVehicles([]);
+            setPlateNo("");
+            setVehicleData(null);
+            setVehicleId(null);
+          }
+          setVehicleSearching(false);
+        } else if (embeddedVehicles.length > 0) {
+          setCustomerVehicles(embeddedVehicles);
+          const firstV = embeddedVehicles[0];
+          const initialPlate = firstV.licensePlate || firstV.registrationNumber || "";
+          if (initialPlate) {
+            setPlateNo(initialPlate);
+            autoFetchVehicleSpecs(initialPlate);
+          }
         }
       } else {
         setCustomerFound(null);
@@ -730,131 +1132,7 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
     }
   }, [phone]);
 
-  // Fetch Advisors when locationId changes (guarded against duplicate calls)
-  const lastAdvisorsLocationRef = useRef(null);
-  useEffect(() => {
-    if (!locationId || locationId === lastAdvisorsLocationRef.current) return;
-    lastAdvisorsLocationRef.current = locationId;
-    getServiceAdvisors(locationId)
-      .then((res) => {
-        if (res && res.ok && res.data) {
-          const advList = res.data.result || res.data.data || res.data || [];
-          if (Array.isArray(advList)) setAdvisors(advList);
-        }
-      })
-      .catch((e) => console.warn("Advisors fetch failed:", e));
-  }, [locationId]);
-
-  // Fetch Available Appointment Dates from API (guarded against duplicate calls)
-  const lastDatesFetchKeyRef = useRef("");
-  useEffect(() => {
-    if (!locationId || !selectedProductId) return;
-    const bookingMake = "Geely";
-    const fetchKey = `${locationId}_${bookingMake}_${selectedProductId}`;
-    if (fetchKey === lastDatesFetchKeyRef.current) return;
-    lastDatesFetchKeyRef.current = fetchKey;
-
-    let isMounted = true;
-    const fetchDates = async () => {
-      setDatesLoading(true);
-      try {
-        const res = await getAppointmentDates({
-          dealershipLocationId: locationId,
-          make: bookingMake,
-          serviceProductIds: [selectedProductId],
-        });
-        if (isMounted && res && res.ok && res.data) {
-          const rawDates =
-            (Array.isArray(res.data) && res.data) ||
-            (Array.isArray(res.data?.result) && res.data.result) ||
-            (Array.isArray(res.data?.data) && res.data.data) ||
-            res.data?.result?.availableDates ||
-            res.data?.result?.dates ||
-            res.data?.data?.availableDates ||
-            res.data?.data?.dates ||
-            res.data?.availableDates ||
-            res.data?.dates ||
-            [];
-          const normalized = (rawDates || [])
-            .map((item) =>
-              typeof item === "string"
-                ? item
-                : item?.date || item?.appointmentDate,
-            )
-            .filter(Boolean);
-          if (Array.isArray(normalized) && normalized.length > 0) {
-            setAvailableDates(normalized);
-            setSelectedDate((prev) =>
-              normalized.includes(prev) ? prev : normalized[0],
-            );
-          }
-        }
-      } catch (err) {
-        console.warn("Failed to fetch available dates:", err);
-      } finally {
-        if (isMounted) setDatesLoading(false);
-      }
-    };
-
-    fetchDates();
-    return () => {
-      isMounted = false;
-    };
-  }, [locationId, selectedProductId]);
-
-  // Fetch Available Time Slots
-  useEffect(() => {
-    if (!locationId || !selectedProductId || !selectedDate) return;
-    let isMounted = true;
-    const fetchTimes = async () => {
-      setTimesLoading(true);
-      try {
-        const res = await getAppointmentTimes({
-          selectedDate,
-          dealershipLocationId: locationId,
-          serviceProductIds: [selectedProductId],
-        });
-        if (isMounted && res && res.ok && res.data) {
-          const rawSlots =
-            (Array.isArray(res.data?.result) && res.data.result) ||
-            (Array.isArray(res.data?.data) && res.data.data) ||
-            res.data.result?.timeSlots ||
-            res.data.data?.timeSlots ||
-            res.data.timeSlots ||
-            (Array.isArray(res.data) ? res.data : []);
-          if (Array.isArray(rawSlots) && rawSlots.length > 0) {
-            setTimeSlots(rawSlots);
-            const firstSlot =
-              typeof rawSlots[0] === "string"
-                ? rawSlots[0]
-                : rawSlots[0]?.timeSlot || "";
-            setSelectedTimeSlot((prev) => (rawSlots.some((s) => (typeof s === "string" ? s : s.timeSlot) === prev) ? prev : firstSlot));
-
-            if (rawSlots[0]?.advisorId && !advisorId) {
-              setAdvisorId(String(rawSlots[0].advisorId));
-            }
-          } else {
-            setTimeSlots(FALLBACK_SLOTS);
-            setSelectedTimeSlot((prev) => prev || "08:00-08:15");
-          }
-        } else {
-          setTimeSlots(FALLBACK_SLOTS);
-          setSelectedTimeSlot((prev) => prev || "08:00-08:15");
-        }
-      } catch (err) {
-        console.warn("Failed to fetch timeslots:", err);
-        setTimeSlots(FALLBACK_SLOTS);
-        setSelectedTimeSlot((prev) => prev || "08:00-08:15");
-      } finally {
-        if (isMounted) setTimesLoading(false);
-      }
-    };
-
-    fetchTimes();
-    return () => {
-      isMounted = false;
-    };
-  }, [locationId, selectedProductId, selectedDate]);
+  // Service-tab date/time booking is managed directly inside MobileServiceTab
 
   // Group slots into Morning / Afternoon / Evening
   const categorizedSlots = useMemo(() => {
@@ -998,15 +1276,26 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
       const trimmed = paramCust.trim();
       if (trimmed) return trimmed.split(/\s+/)[0];
     }
-    if (customerFound?.name && typeof customerFound.name === "string") {
-      const trimmed = customerFound.name.trim();
+    const ind =
+      customerFound?.customerDetail?.individual ||
+      customerFound?.individual ||
+      {};
+    const given =
+      ind.givenName ||
+      customerFound?.firstName ||
+      customerFound?.givenName ||
+      "";
+    if (given && typeof given === "string") {
+      const trimmed = given.trim();
       if (trimmed) return trimmed.split(/\s+/)[0];
     }
-    if (
-      customerFound?.customerName &&
-      typeof customerFound.customerName === "string"
-    ) {
-      const trimmed = customerFound.customerName.trim();
+    const rawName =
+      customerFound?.name ||
+      customerFound?.customerName ||
+      customerFound?.fullName ||
+      "";
+    if (rawName && typeof rawName === "string") {
+      const trimmed = rawName.trim();
       if (trimmed) return trimmed.split(/\s+/)[0];
     }
     return "";
@@ -1336,953 +1625,36 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
           )}
 
           {activeTab === "service" && (
-            <>
-              {/* VIEW 1: FIRST PAGE - "What does your BMW/Geely need?" */}
-              {serviceViewMode === "options" && (
-                <div className="space-y-4 animate-in fade-in duration-200 !mt-2">
-                  {/* Title & Greeting matching Reference Image */}
-                  <div>
-                    <h2
-                      style={{
-                        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-                        fontSize: "20px",
-                        fontWeight: "700",
-                        lineHeight: "1.25",
-                        letterSpacing: "-0.01em",
-                        color: "#111418",
-                      }}
-                    >
-                      {lang === "ar"
-                        ? `ماذا تحتاج سيارتك ${isBMW ? "BMW" : "Geely"}؟`
-                        : `What does your ${isBMW ? "BMW" : "Geely"} need?`}
-                    </h2>
-                    <p
-                      style={{
-                        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-                        fontSize: "14px",
-                        fontWeight: "400",
-                        lineHeight: "1.4",
-                        color: "#4b5560",
-                        marginTop: "4px",
-                      }}
-                    >
-                      {lang === "ar"
-                        ? `عزيزي ${customerFirstName || "أحمد"}، اختر ما تحتاج إلى المساعدة بشأنه.`
-                        : `Dear ${customerFirstName || "Ahmed"}, choose what you need help with.`}
-                    </p>
-                  </div>
-
-                  {/* Radio Option Cards matching Reference Image */}
-                  <div className="space-y-2.5 pt-1">
-                    {serviceOptions
-                      .filter((opt) => !HIDDEN_SERVICE_OPTION_IDS.has(opt.id))
-                      .map((opt) => {
-                      const isSelected = selectedServiceOptionId === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setSelectedServiceOptionId(opt.id)}
-                          aria-pressed={isSelected}
-                          className={`opt ${isSelected ? "selected" : ""}`}
-                        >
-                          <div className="opt-disc">
-                            {opt.icon}
-                          </div>
-                          <div className="opt-txt">
-                            <b className="opt-title truncate">
-                              {lang === "ar" ? opt.titleAr : opt.titleEn}
-                            </b>
-                            <span className="opt-sub truncate">
-                              {lang === "ar" ? opt.subAr : opt.subEn}
-                            </span>
-                          </div>
-
-                          {/* Checkmark Mark - Matching Claude Artifact */}
-                          <div className="opt-mark">
-                            {isSelected && (
-                              <span
-                                style={{
-                                  display: "block",
-                                  width: "5px",
-                                  height: "10px",
-                                  border: "solid #ffffff",
-                                  borderWidth: "0 2px 2px 0",
-                                  transform: "rotate(45deg)",
-                                  marginBottom: "2px",
-                                }}
-                              />
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* FIXED BOTTOM FOOTER - Matching Claude Artifact */}
-                  <div className="fixed-cta-footer">
-                    <button
-                      type="button"
-                      disabled={!selectedServiceOptionId}
-                      onClick={() => {
-                        if (selectedServiceOptionId === "booking") {
-                          setServiceViewMode("booking");
-                        } else {
-                          setServiceViewMode(selectedServiceOptionId);
-                        }
-                      }}
-                      className="cta"
-                      style={{
-                        width: "100%",
-                        height: "54px",
-                        border: 0,
-                        borderRadius: "12px",
-                        background: selectedServiceOptionId ? "#111418" : "#c9cdd2",
-                        color: "#ffffff",
-                        fontWeight: 600,
-                        fontSize: "16px",
-                        cursor: selectedServiceOptionId ? "pointer" : "not-allowed",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-                        transition: "background 0.15s ease",
-                      }}
-                    >
-                      {lang === "ar" ? "متابعة" : "Continue"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* VIEW 2: SERVICE BOOKING FLOW (The Complete Flow) */}
-              {serviceViewMode === "booking" && (
-                <>
-                  {/* Back to Options Link */}
-                  <div className="pb-1">
-                    <button
-                      type="button"
-                      onClick={() => setServiceViewMode("options")}
-                      className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-100 active:scale-95 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer select-none"
-                    >
-                      <FaArrowLeft className="text-[11px] text-gray-600" />
-                      <span>Go Back</span>
-                    </button>
-                  </div>
-
-                  {/* SUB-HEADER: "Book your service" */}
-                  <div className="pt-0.5">
-                    <h1 className="text-black tracking-tight" style={{ fontSize: "26px", fontWeight: "700", lineHeight: "1.25" }}>
-                      {t.title}
-                    </h1>
-                  </div>
-
-          {/* ERROR ALERT BANNER */}
-          {bookingError && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2.5 text-xs shadow-xs animate-in fade-in">
-              <FaTimes className="text-rose-500 text-sm mt-0.5 shrink-0" />
-              <div className="flex-1 font-medium">{bookingError}</div>
-              <button
-                type="button"
-                onClick={() => setBookingError(null)}
-                className="text-rose-400 hover:text-rose-600 cursor-pointer"
-              >
-                <FaTimes />
-              </button>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmitBooking} className="space-y-4">
-            {/* SECTION 1: CUSTOMER GREETING & VEHICLE CARD (Matching Reference Image) */}
-            <div className="bg-gray-100/75 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-200/80 space-y-3">
-              <div>
-                <h2 style={{ fontSize: "18px", fontWeight: "600", color: "#111827", lineHeight: "1.35" }}>
-                  {t.greeting(customerFirstName)}
-                </h2>
-                <p className="mt-1" style={{ fontSize: "15px", color: "var(--ink-secondary)", fontWeight: "400", lineHeight: "1.45" }}>
-                  {t.greetingSubtitle}
-                </p>
-              </div>
-
-              {/* READ-ONLY VEHICLE CARD */}
-              <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-200/90 p-3.5 sm:p-4 flex items-start sm:items-center gap-3.5 shadow-2xs">
-                {/* Clean Car Icon Box */}
-                <div className="w-12 h-12 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-700 text-xl shrink-0">
-                  <FaCarSide />
-                </div>
-
-                {/* Vehicle Details */}
-                <div className="flex-1 min-w-0">
-                  <h3 style={{ fontSize: "18px", fontWeight: "700" }} className="text-black truncate tracking-tight">
-                    {vehicleDisplayName || (customerVehicles.length > 0 ? "Geely COOLRAY" : "Geely Vehicle")}
-                  </h3>
-
-                  <div className="flex items-center gap-2.5 mt-1.5 flex-wrap">
-                    <span className="px-2.5 py-0.5 border border-black rounded-lg font-mono text-black tracking-wider bg-white" style={{ fontSize: "14px", fontWeight: "700" }}>
-                      Dubai {plateNo || "—"}
-                    </span>
-                    {mileage && Number(mileage) > 0 ? (
-                      <span style={{ fontSize: "14.5px", color: "var(--ink-secondary)", fontWeight: "500" }}>
-                        {Number(mileage).toLocaleString()} km
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {/* Option B: Only display service package/warranty badge if present in API */}
-                  {servicePackageInfo && (
-                    <div className="mt-2.5 inline-flex items-center px-3 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/60" style={{ fontSize: "13px", fontWeight: "600" }}>
-                      {servicePackageInfo}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Multi-Vehicle Picker if customer has more than 1 vehicle */}
-              {customerVehicles.length > 1 && (
-                <div className="pt-1">
-                  <select
-                    value={plateNo}
-                    onChange={(e) => {
-                      const selectedPlate = e.target.value;
-                      setPlateNo(selectedPlate);
-                      const matchV = customerVehicles.find(
-                        (v) =>
-                          (v.vehicle?.licensePlate || v.licensePlate) ===
-                          selectedPlate,
-                      );
-                      if (matchV) {
-                        const vObj = matchV.vehicle || matchV;
-                        if (vObj.vehicleId) setVehicleId(vObj.vehicleId);
-                        autoFetchVehicleSpecs(selectedPlate);
-                      }
-                    }}
-                    className="w-full h-9 px-3 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none cursor-pointer"
-                  >
-                    {customerVehicles.map((item, idx) => {
-                      const v = item.vehicle || item;
-                      const p = v.licensePlate || `Vehicle ${idx + 1}`;
-                      const m = v.model || v.vehicleModal || "";
-                      return (
-                        <option key={idx} value={p}>
-                          {p} {m ? `- ${m}` : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              )}
-            </div>
-
-            {/* BRANCH SELECTION (Dealership location IDs 40 & 240 described) */}
-            <div ref={dealershipRef} className="space-y-2 pt-1">
-              <label className="flex items-center text-black" style={{ fontSize: "16px", fontWeight: "700" }}>
-                <span>{t.branch}</span>
-                <span className="text-red-500 font-bold ml-1">*</span>
-              </label>
-
-              <div className="space-y-2.5">
-                {[
-                  {
-                    id: 40,
-                    name: t.branch40Title,
-                    desc: t.branch40Sub,
-                  },
-                  {
-                    id: 240,
-                    name: t.branch240Title,
-                    desc: t.branch240Sub,
-                  },
-                ].map((branch) => {
-                  const isSelected = locationId === branch.id;
-                  return (
-                    <button
-                      key={branch.id}
-                      type="button"
-                      onClick={() => handleSelectLocation(branch.id)}
-                      className={`w-full p-4 rounded-2xl border text-left rtl:text-right transition-all cursor-pointer flex items-center justify-between active:scale-[0.99] ${
-                        isSelected
-                          ? "bg-gray-100 border-2 border-black shadow-xs"
-                          : "bg-white border-gray-200 hover:border-gray-300"
-                      }`}
-                    >
-                      <div className="space-y-0.5">
-                        <h4 className="text-black" style={{ fontSize: "17px", fontWeight: "700" }}>
-                          {branch.name}
-                        </h4>
-                        <p style={{ fontSize: "14px", color: "var(--ink-secondary)", fontWeight: "400" }}>
-                          {branch.desc}
-                        </p>
-                      </div>
-                      <div className="shrink-0 ltr:ml-3 rtl:mr-3">
-                        {isSelected ? (
-                          <div className="w-5 h-5 rounded-full border-2 border-black flex items-center justify-center">
-                            <div className="w-2.5 h-2.5 rounded-full bg-black" />
-                          </div>
-                        ) : (
-                          <div className="w-5 h-5 rounded-full border-2 border-gray-300" />
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* SECTION 2: APPOINTMENT DATE SELECTION (Calendar + Actual Dates from API) */}
-            <div
-              ref={dateRef}
-              className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-xs space-y-3.5"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="flex items-center gap-2 text-black" style={{ fontSize: "16px", fontWeight: "700" }}>
-                  <FaCalendarAlt className="text-gray-400 text-sm" />
-                  <span>
-                    {t.dateLabel}
-                    <span className="text-red-500 font-bold ml-1">*</span>
-                  </span>
-                </h3>
-
-                {datesLoading && (
-                  <span className="text-xs text-gray-400 font-semibold flex items-center gap-1">
-                    <FaSpinner className="animate-spin text-xs" /> Loading...
-                  </span>
-                )}
-              </div>
-
-              {/* View Toggle: Quick Dates vs Calendar View */}
-              <div className="flex items-center justify-between bg-gray-100 p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setCalendarViewMode("quick")}
-                  style={{ fontSize: "14px", fontWeight: "600" }}
-                  className={`pill-btn flex-1 py-2 px-2.5 rounded-lg transition-all cursor-pointer ${
-                    calendarViewMode === "quick"
-                      ? "bg-white text-black shadow-xs font-bold"
-                      : "text-gray-500 hover:text-black font-semibold"
-                  }`}
-                >
-                  {t.quickDates}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCalendarViewMode("full")}
-                  style={{ fontSize: "14px", fontWeight: "600" }}
-                  className={`pill-btn flex-1 py-2 px-2.5 rounded-lg transition-all cursor-pointer ${
-                    calendarViewMode === "full"
-                      ? "bg-white text-black shadow-xs font-bold"
-                      : "text-gray-500 hover:text-black font-semibold"
-                  }`}
-                >
-                  {t.fullCalendar}
-                </button>
-              </div>
-
-              {/* QUICK DATES STRIP (Only actual dates returned from API) */}
-              {calendarViewMode === "quick" && (
-                <div className="space-y-2">
-                  {datesLoading && availableDates.length === 0 ? (
-                    <div className="flex gap-2.5 overflow-x-auto no-scrollbar py-1">
-                      {[1, 2, 3, 4, 5, 6].map((idx) => (
-                        <div
-                          key={idx}
-                          className="min-w-[62px] sm:min-w-[68px] h-[78px] rounded-2xl bg-gray-100 animate-pulse border border-gray-200 shrink-0"
-                        />
-                      ))}
-                    </div>
-                  ) : availableDates.length === 0 ? (
-                    <div className="text-center py-4 text-xs font-medium text-gray-400">
-                      No dates returned from system.
-                    </div>
-                  ) : (
-                    <div className="flex gap-2.5 overflow-x-auto no-scrollbar py-1">
-                      {availableDates.map((dateStr) => {
-                        const [y, m, d] = dateStr.split("-").map(Number);
-                        const dateObj = new Date(y, m - 1, d);
-                        const dayName = t.days[dateObj.getDay()] || "Fri";
-                        const isSelected = selectedDate === dateStr;
-
-                        return (
-                          <button
-                            key={dateStr}
-                            type="button"
-                            onClick={() => handleSelectDate(dateStr)}
-                            className={`date-card-btn min-w-[64px] sm:min-w-[70px] py-3.5 px-2 rounded-2xl flex flex-col items-center justify-between text-center transition-all cursor-pointer shrink-0 active:scale-95 ${
-                              isSelected
-                                ? "bg-black text-white border-2 border-black shadow-xs"
-                                : "bg-white border border-gray-200 hover:border-gray-400 text-black shadow-2xs"
-                            }`}
-                          >
-                            <span
-                              style={{ fontSize: "13px", fontWeight: "600" }}
-                              className={isSelected ? "text-gray-300" : "text-gray-400"}
-                            >
-                              {dayName}
-                            </span>
-                            <span
-                              style={{ fontSize: "24px", fontWeight: "700" }}
-                              className="my-0.5 leading-tight"
-                            >
-                              {d}
-                            </span>
-                            <span
-                              style={{ fontSize: "12px", fontWeight: "700" }}
-                              className={isSelected ? "text-emerald-400" : "text-emerald-600"}
-                            >
-                              {t.available}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* FULL INTERACTIVE TOUCH CALENDAR (Actual Calendar Month) */}
-              {calendarViewMode === "full" && (
-                <InteractiveTouchCalendar
-                  availableDates={availableDates}
-                  selectedDate={selectedDate}
-                  onSelectDate={(dt) => handleSelectDate(dt)}
-                  lang={lang}
-                />
-              )}
-
-              {/* Selected Date Indicator */}
-              {selectedDate && (
-                <div className="text-[11px] font-bold text-gray-500 text-center pt-0.5">
-                  {t.selectedDatePrefix}{" "}
-                  <span className="text-black font-extrabold bg-gray-100 px-2.5 py-0.5 rounded-md">
-                    {selectedDate}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* SECTION 3: TIME SELECTOR (Morning / Afternoon / Evening Tabs - Image 2) */}
-            <div
-              ref={timeRef}
-              className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-xs space-y-3.5"
-            >
-              {/* Header with grey clock badge & Drop-off Time * */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-800 flex items-center justify-center shrink-0">
-                    <FaClock className="text-sm" />
-                  </div>
-                  <h3
-                    className="flex items-center gap-1 text-slate-900"
-                    style={{
-                      fontSize: "16px",
-                      fontWeight: "700",
-                    }}
-                  >
-                    <span>{t.timeLabel}</span>
-                    <span className="text-red-500 font-bold ml-0.5">*</span>
-                  </h3>
-                </div>
-
-                {timesLoading && (
-                  <span className="text-xs text-gray-400 font-semibold flex items-center gap-1">
-                    <FaSpinner className="animate-spin text-xs" /> Loading slots...
-                  </span>
-                )}
-              </div>
-
-              {/* MORNING / AFTERNOON / EVENING TABS CONTAINER */}
-              <div className="bg-gray-100 border border-gray-200 p-1.5 rounded-2xl flex items-center gap-1.5">
-                {[
-                  {
-                    key: "Morning",
-                    label: t.morning,
-                    icon: FaSun,
-                    count: categorizedSlots.Morning.length,
-                  },
-                  {
-                    key: "Afternoon",
-                    label: t.afternoon,
-                    icon: FaCloudSun,
-                    count: categorizedSlots.Afternoon.length,
-                  },
-                  {
-                    key: "Evening",
-                    label: t.evening,
-                    icon: FaMoon,
-                    count: categorizedSlots.Evening.length,
-                  },
-                ].map((tab) => {
-                  const isActive = activeTimeTab === tab.key;
-                  const IconComp = tab.icon;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setActiveTimeTab(tab.key)}
-                      className={`flex-1 py-2 sm:py-2.5 px-2 rounded-xl transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 active:scale-97 ${
-                        isActive
-                          ? "bg-white border-2 border-black shadow-xs text-black"
-                          : "bg-transparent border border-transparent text-slate-500 hover:text-slate-800 hover:bg-white/50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <IconComp
-                          className={`text-xs ${
-                            isActive ? "text-black" : "text-slate-400"
-                          }`}
-                        />
-                        <span
-                          style={{
-                            fontSize: "15px",
-                            fontWeight: isActive ? "700" : "600",
-                          }}
-                        >
-                          {tab.label}
-                        </span>
-                      </div>
-                      <span
-                        style={{
-                          fontSize: "13px",
-                          fontWeight: isActive ? "700" : "500",
-                        }}
-                        className={isActive ? "text-black" : "text-slate-400"}
-                      >
-                        ({tab.count})
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* SLOTS INSIDE THE SELECTED TAB */}
-              {timesLoading ? (
-                <div className="py-8 text-center text-xs text-gray-400 font-semibold flex items-center justify-center gap-2">
-                  <FaSpinner className="animate-spin text-sm text-black" />
-                  <span>{t.loadingSlots}</span>
-                </div>
-              ) : categorizedSlots[activeTimeTab].length === 0 ? (
-                <div className="py-6 text-center text-sm font-medium text-gray-500 bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  {t.noCategorySlots(
-                    activeTimeTab === "Morning"
-                      ? t.morning
-                      : activeTimeTab === "Afternoon"
-                      ? t.afternoon
-                      : t.evening,
-                  )}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 pt-1">
-                  {categorizedSlots[activeTimeTab].map((slot, sIdx) => {
-                    const slotRaw =
-                      typeof slot === "string" ? slot : slot.timeSlot;
-                    const isSelected = selectedTimeSlot === slotRaw;
-                    const displayTime = formatSlotDisplay(slotRaw);
-
-                    return (
-                      <button
-                        key={`${activeTimeTab}-${sIdx}`}
-                        type="button"
-                        onClick={() => handleSelectTimeSlot(slotRaw)}
-                        style={{ fontSize: "14.5px", fontWeight: "700" }}
-                        className={`slot-btn py-3 px-2 rounded-xl text-center transition-all cursor-pointer active:scale-95 ${
-                          isSelected
-                            ? "bg-black text-white border-2 border-black shadow-xs ring-2 ring-black/10"
-                            : "bg-white border border-gray-200 hover:border-gray-400 text-black shadow-2xs"
-                        }`}
-                      >
-                        {displayTime}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* TECHNICIAN NOTES (Trigger Link + Notes Textarea - Image 4) */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => setShowTechnicianNotes((prev) => !prev)}
-                style={{ fontSize: "15px", fontWeight: "600" }}
-                className="text-black hover:text-gray-700 underline flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>
-                  {showTechnicianNotes
-                    ? t.hideTechnicianNotes
-                    : t.addTechnicianNotes}
-                </span>
-              </button>
-
-              {showTechnicianNotes && (
-                <div className="mt-2.5 animate-in fade-in duration-200">
-                  <textarea
-                    rows="3"
-                    value={customerNotes}
-                    onChange={(e) => setCustomerNotes(e.target.value)}
-                    placeholder={t.technicianNotesPlaceholder}
-                    style={{ fontSize: "14.5px" }}
-                    className="w-full p-3.5 bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-xl font-medium text-black focus:outline-none resize-none transition-all placeholder:text-gray-400"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* CONFIRM BOOKING BUTTON (Solid Black) */}
-            <div ref={confirmButtonRef} className="pt-2">
-              <button
-                type="submit"
-                disabled={
-                  submitting ||
-                  !plateNo.trim() ||
-                  !selectedDate ||
-                  !selectedTimeSlot
+            <MobileServiceTab
+              group={paramGroup}
+              customer={customerFound}
+              customerFirstName={customerFirstName}
+              customerSearching={customerSearching}
+              customerPhone={phone}
+              customerPlate={plateNo}
+              customerVehicles={customerVehicles}
+              vehicleData={vehicleData}
+              vehicleSearching={vehicleSearching}
+              vehicleDisplayName={vehicleDisplayName}
+              mileage={mileage}
+              servicePackageInfo={servicePackageInfo}
+              vehicleId={vehicleId}
+              customerId={customerId}
+              serviceMake={serviceMake}
+              onSelectVehiclePlate={(selectedPlate) => {
+                setPlateNo(selectedPlate);
+                const matchV = customerVehicles.find(
+                  (v) => (v.vehicle?.licensePlate || v.licensePlate) === selectedPlate
+                );
+                if (matchV) {
+                  const vObj = matchV.vehicle || matchV;
+                  if (vObj.vehicleId) setVehicleId(vObj.vehicleId);
+                  autoFetchVehicleSpecs(selectedPlate);
                 }
-                style={{ fontSize: "17px", fontWeight: "700" }}
-                className="w-full py-4 px-6 bg-black hover:bg-gray-800 active:scale-[0.98] text-white rounded-2xl shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-40"
-              >
-                {submitting ? (
-                  <>
-                    <FaSpinner className="animate-spin text-lg" />
-                    <span>{t.confirmingBooking}</span>
-                  </>
-                ) : (
-                  <span>{t.confirmBooking}</span>
-                )}
-              </button>
-            </div>
-          </form>
-        </>
-      )}
-
-      {/* VIEW 3: OTHER SERVICE DETAIL VIEWS */}
-      {serviceViewMode !== "options" && serviceViewMode !== "booking" && (
-        <div className="space-y-4 pt-1 animate-in fade-in duration-200">
-          {/* Back to Options Link */}
-          <div className="pb-1">
-            <button
-              type="button"
-              onClick={() => setServiceViewMode("options")}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-100 active:scale-95 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer select-none"
-            >
-              <FaArrowLeft className="text-[11px] text-gray-600" />
-              <span>Go Back</span>
-            </button>
-          </div>
-
-          {/* 1. Breakdown Help */}
-          {serviceViewMode === "breakdown" && (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                    <FaExclamationTriangle className="text-xl" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-base text-gray-950">
-                      {lang === "ar" ? "المساعدة على الطريق على مدار الساعة" : "24/7 Roadside Assistance"}
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      {isBMW ? "AGMC BMW Emergency Dispatch" : "AGMC Geely Emergency Dispatch"}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  {lang === "ar"
-                    ? "فريق الدعم الفني والمساعدة على الطريق متاح لمساعدتك على مدار الساعة في جميع أنحاء الإمارات العربية المتحدة."
-                    : "Our emergency assistance team is available 24/7 across the UAE for towing, battery jump-start, flat tyres, and roadside support."}
-                </p>
-
-                <div className="pt-1 space-y-2">
-                  <a
-                    href={isBMW ? "tel:800269" : "tel:80043359"}
-                    className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <FaPhoneAlt className="text-xs" />
-                    <span>{isBMW ? "Call 800-BMW (800-269)" : "Call 800-GEELY (800-43359)"}</span>
-                  </a>
-
-                  <a
-                    href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
-                      `Emergency Breakdown Assistance Request for ${isBMW ? "BMW" : "Geely"}. Plate: ${plateNo || "26578-20-AD"}. Customer: ${customerFirstName || "Ahmed"}.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full h-11 bg-white hover:bg-gray-50 text-gray-900 border border-gray-200 font-bold text-xs rounded-xl shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <FaWhatsapp className="text-base text-emerald-600" />
-                    <span>{lang === "ar" ? "إرسال الموقع المباشر عبر واتساب" : "Share Live Location via WhatsApp"}</span>
-                  </a>
-                </div>
-              </div>
-            </div>
+              }}
+              lang={lang}
+            />
           )}
-
-          {/* 2. Service Status */}
-          {serviceViewMode === "status" && (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                      <FaTachometerAlt className="text-base" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-sm text-gray-950">
-                        {lang === "ar" ? "متابعة حالة الصيانة" : "Live Service Status"}
-                      </h3>
-                      <p className="text-[11px] text-gray-500 font-mono">
-                        Plate: {plateNo || "26578-20-AD"}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 bg-black text-white text-[10px] font-bold rounded-full">
-                    IN PROGRESS
-                  </span>
-                </div>
-
-                {/* Status Stepper */}
-                <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-2.5 text-xs">
-                  <div className="flex items-center gap-2 text-gray-900 font-semibold">
-                    <span className="w-5 h-5 rounded-full bg-black text-white flex items-center justify-center text-[10px]">✓</span>
-                    <span>{lang === "ar" ? "تم استلام المركبة والفحص المبدئي" : "Vehicle Received & Check-in"}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-gray-900 font-semibold">
-                    <span className="w-5 h-5 rounded-full bg-black text-white flex items-center justify-center text-[10px]">✓</span>
-                    <span>{lang === "ar" ? "الفحص التشخيصي المعتمد" : "Multi-point Health Check"}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-gray-950 font-bold">
-                    <span className="w-5 h-5 rounded-full border-2 border-black bg-white flex items-center justify-center text-[10px]">●</span>
-                    <span>{lang === "ar" ? "جاري تنفيذ الصيانة الدورية" : "Scheduled Maintenance in Progress"}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-gray-400">
-                    <span className="w-5 h-5 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center text-[10px]">○</span>
-                    <span>{lang === "ar" ? "فحص الجودة النهائي والغسيل" : "Final Quality Control & Wash"}</span>
-                  </div>
-                </div>
-
-                <div className="text-[11px] text-gray-500 flex justify-between items-center px-1">
-                  <span>{lang === "ar" ? "الوقت المتوقع للجاهزية:" : "Estimated Ready:"}</span>
-                  <span className="font-bold text-gray-900">{lang === "ar" ? "اليوم، 16:30" : "Today, 16:30"}</span>
-                </div>
-
-                <a
-                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
-                    `Hello AGMC, checking update on service status for Plate: ${plateNo || "26578-20-AD"}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FaWhatsapp className="text-base" />
-                  <span>{lang === "ar" ? "التواصل مع مستشار الصيانة" : "Chat with Service Advisor"}</span>
-                </a>
-              </div>
-            </div>
-          )}
-
-          {/* 3. Quotes, contracts and renewals */}
-          {serviceViewMode === "quotes" && (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                    <FaFileInvoice className="text-lg" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-gray-950">
-                      {lang === "ar" ? "عروض الأسعار والعقود والتجديد" : "Quotes, Contracts & Renewals"}
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      {isBMW ? "BMW Service Inclusive & Warranty" : "Geely Care Packages"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3 bg-white border border-gray-200 rounded-xl space-y-2 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-500">{lang === "ar" ? "الضمان الممتد" : "Extended Warranty"}</span>
-                    <span className="font-bold text-gray-900">{lang === "ar" ? "سارٍ حتى 2026" : "Active (5Y / 200,000 KM)"}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-500">{lang === "ar" ? "باقة الصيانة" : "Service Package"}</span>
-                    <span className="font-bold text-gray-900">{isBMW ? "BMW Service Inclusive Plus" : "Geely Care Plan"}</span>
-                  </div>
-                </div>
-
-                <a
-                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
-                    `Hello AGMC, I would like to request a quote for package renewal / warranty extension for Plate: ${plateNo || "26578-20-AD"}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FaWhatsapp className="text-base" />
-                  <span>{lang === "ar" ? "طلب عرض أسعار عبر واتساب" : "Request Quote via WhatsApp"}</span>
-                </a>
-              </div>
-            </div>
-          )}
-
-          {/* 4. Pick-up and drop-off */}
-          {serviceViewMode === "pickup" && (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                    <FaExchangeAlt className="text-lg" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-gray-950">
-                      {lang === "ar" ? "خدمة الاستلام والتسليم" : "Pick-up & Drop-off Service"}
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      {lang === "ar" ? "خدمة سائق لمركبتك من وإلى مركز الخدمة" : "Chauffeur service for your vehicle"}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  {lang === "ar"
-                    ? "نوفر خدمة نقل واستلام سيارتك من منزلك أو مكتبك إلى مركز خدمة AGMC وإعادتها فور إتمام الصيانة."
-                    : "Let our certified AGMC drivers collect your vehicle from your home or office and deliver it back to you once serviced."}
-                </p>
-
-                <a
-                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
-                    `Hello AGMC, I would like to book a Chauffeur Pick-up & Drop-off service for Plate: ${plateNo || "26578-20-AD"}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FaWhatsapp className="text-base" />
-                  <span>{lang === "ar" ? "حجز خدمة السائق عبر واتساب" : "Book Chauffeur via WhatsApp"}</span>
-                </a>
-              </div>
-            </div>
-          )}
-
-          {/* 5. Body shop and smart repair */}
-          {serviceViewMode === "bodyshop" && (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                    <FaPaintBrush className="text-lg" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-gray-950">
-                      {lang === "ar" ? "ورشة السمكرة والتصليح الذكي" : "Body Shop & SMART Repair"}
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      {lang === "ar" ? "تقديرات وتصليحات معتمدة" : "Estimates & Certified Repairs"}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  {lang === "ar"
-                    ? "تصليح الخدوش والصدمات الصغيرة، الدهان المعتمد من المصنع، وتصليحات الحوادث والتأمين."
-                    : "Authorized cosmetic repairs, minor dent/scratch removal, certified paintwork, and insurance claim repairs."}
-                </p>
-
-                <a
-                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
-                    `Hello AGMC, I would like an estimate for Body Shop / SMART repair for Plate: ${plateNo || "26578-20-AD"}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FaWhatsapp className="text-base" />
-                  <span>{lang === "ar" ? "طلب تقدير تصليح عبر واتساب" : "Request Estimate via WhatsApp"}</span>
-                </a>
-              </div>
-            </div>
-          )}
-
-          {/* 6. Change of ownership */}
-          {serviceViewMode === "ownership" && (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                    <FaKey className="text-lg" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-gray-950">
-                      {lang === "ar" ? "نقل الملكية وتحديث السجلات" : "Change of Ownership"}
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      {lang === "ar" ? "نقل سجلات وضمان المركبة" : "Transfer your vehicle's records"}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  {lang === "ar"
-                    ? "تحديث بيانات المالك الجديد في نظام الوكالة لضمان استمرار سريان باقات الضمان والخدمة المعتمدة."
-                    : "Transfer vehicle ownership records, active service packages, and warranty coverage to the new owner in our official dealer system."}
-                </p>
-
-                <a
-                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
-                    `Hello AGMC, I would like to update vehicle ownership records for Plate: ${plateNo || "26578-20-AD"}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FaWhatsapp className="text-base" />
-                  <span>{lang === "ar" ? "تقديم طلب نقل الملكية عبر واتساب" : "Submit Ownership Transfer on WhatsApp"}</span>
-                </a>
-              </div>
-            </div>
-          )}
-
-          {/* 7. Something else */}
-          {serviceViewMode === "other" && (
-            <div className="space-y-4">
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-2xl space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                    <FaQuestionCircle className="text-lg" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-gray-950">
-                      {lang === "ar" ? "استفسار صيانة آخر" : "General Service Question"}
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      {lang === "ar" ? "فريق خدمة العملاء جاهز لمساعدتك" : "Our customer care team is here to help"}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  {lang === "ar"
-                    ? "إذا كان لديك أي سؤال إضافي حول صيانة سيارتك، يرجى التواصل معنا وسنقوم بالرد عليك مباشرة."
-                    : "Have another inquiry or special request regarding your vehicle service? Connect directly with our team."}
-                </p>
-
-                <a
-                  href={`https://wa.me/${isBMW ? "9718002462" : "97180043359"}?text=${encodeURIComponent(
-                    `Hello AGMC, I have a service question regarding my ${isBMW ? "BMW" : "Geely"}. Plate: ${plateNo || "26578-20-AD"}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-11 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FaWhatsapp className="text-base" />
-                  <span>{lang === "ar" ? "التواصل عبر واتساب" : "Chat on WhatsApp"}</span>
-                </a>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  )}
         </main>
 
         {/* SUCCESS CONFIRMATION MODAL */}

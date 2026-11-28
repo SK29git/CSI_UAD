@@ -39,14 +39,19 @@ export default function MobileViewPage({ defaultTab = "service" }) {
       try {
         const res = await findServiceCustomer(paramPhone);
         if (res && res.data) {
-          const cust = res.data.customer || res.data;
-          setCustomer(cust);
-          const fName = cust.firstName || cust.name?.split(" ")[0] || "Ahmed";
-          setCustomerFirstName(fName);
+          const raw = res.data.result
+            ? (Array.isArray(res.data.result) ? res.data.result[0] : res.data.result)
+            : (res.data.customer || res.data);
+          setCustomer(raw);
+          const fName =
+            raw?.customerDetail?.individual?.givenName ||
+            raw?.firstName ||
+            (raw?.name ? raw.name.trim().split(/\s+/)[0] : "") ||
+            "";
+          if (fName) setCustomerFirstName(fName);
         }
       } catch (e) {
-        // Fallback default
-        setCustomerFirstName("Ahmed");
+        console.warn("loadCustomer error:", e);
       }
     }
     loadCustomer();

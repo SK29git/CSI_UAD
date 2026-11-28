@@ -33,7 +33,7 @@ export default function MobileTabs({ activeTab, onSelectTab, lang = "en" }) {
         borderBottom: "1px solid #e3e6ea",
         position: "sticky",
         top: 0,
-        zIndex: 20,
+        zIndex: 50,
       }}
     >
       {tabs.map((tab) => {

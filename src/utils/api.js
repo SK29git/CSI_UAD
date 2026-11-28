@@ -174,6 +174,12 @@ export async function submitLeadIntake(payload) {
   const endpoint = "/api/v1/lead-intake";
   const directUrl = `${API_BASE_URL}${endpoint}`;
 
+  const normalizedPayload = {
+    ...payload,
+    lastName: payload.lastName || payload.surname || "",
+    surname: payload.surname || payload.lastName || "",
+  };
+
   const sendRequest = async (authToken, url) => {
     return await fetch(url, {
       method: "POST",
@@ -181,7 +187,7 @@ export async function submitLeadIntake(payload) {
         Authorization: `Bearer ${authToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(normalizedPayload),
     });
   };
 
