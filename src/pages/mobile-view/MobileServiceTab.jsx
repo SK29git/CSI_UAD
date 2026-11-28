@@ -1221,14 +1221,9 @@ export default function MobileServiceTab({
 
   // Helper to reverse geocode latitude and longitude to a human-readable address
   const fetchAddressFromCoords = async (lat, lon) => {
-    if (Math.abs(parseFloat(lat) - 25.1325) < 0.005 && Math.abs(parseFloat(lon) - 55.2285) < 0.005) {
-      return isBMW
-        ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
-        : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai";
-    }
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`,
         {
@@ -1241,9 +1236,9 @@ export default function MobileServiceTab({
         const data = await res.json();
         if (data && data.address) {
           const parts = [
-            data.address.road || data.address.suburb || data.address.neighbourhood,
-            data.address.city || data.address.town || data.address.state || "Dubai",
-            data.address.country || "United Arab Emirates",
+            data.address.road || data.address.suburb || data.address.neighbourhood || data.address.residential,
+            data.address.city || data.address.town || data.address.village || data.address.county || data.address.state,
+            data.address.country,
           ].filter(Boolean);
           if (parts.length >= 2) return parts.join(", ");
         }
@@ -1252,27 +1247,42 @@ export default function MobileServiceTab({
         }
       }
     } catch (e) {
-      console.warn("Nominatim reverse geocode failed:", e);
+      console.warn("Nominatim reverse geocode failed, trying fallback:", e);
     }
+
+    // Secondary reverse geocode fallback
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${lang === "ar" ? "ar" : "en"}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeoutId);
+      if (res.ok) {
+        const data = await res.json();
+        const parts = [
+          data.locality,
+          data.city,
+          data.principalSubdivision,
+          data.countryName,
+        ].filter(Boolean);
+        if (parts.length > 0) return parts.join(", ");
+      }
+    } catch (err) {
+      console.warn("BigDataCloud reverse geocode failed:", err);
+    }
+
     return `${lat}, ${lon}`;
   };
 
   const handleUseCurrentLocation = () => {
-    setLocatingUser(true);
     if (typeof window === "undefined" || !navigator.geolocation) {
-      const defLat = "25.1325";
-      const defLong = "55.2285";
-      setPickupLat(defLat);
-      setPickupLong(defLong);
-      setPickupAddress(
-        isBMW
-          ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
-          : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai"
-      );
-      setLocatingUser(false);
+      alert(lang === "ar" ? "خدمة تحديد الموقع غير مدعومة في متصفحك" : "Geolocation is not supported by your browser.");
       return;
     }
 
+    setLocatingUser(true);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const lat = pos.coords.latitude.toFixed(6);
@@ -1284,24 +1294,23 @@ export default function MobileServiceTab({
           if (resolvedAddr) setPickupAddress(resolvedAddr);
         } catch (e) {
           console.warn("Error resolving address from GPS coords:", e);
+          setPickupAddress(`${lat}, ${lon}`);
         } finally {
           setLocatingUser(false);
         }
       },
-      async (err) => {
-        console.warn("Geolocation lookup error, using default coordinates:", err);
-        const defLat = "25.1325";
-        const defLong = "55.2285";
-        setPickupLat(defLat);
-        setPickupLong(defLong);
-        setPickupAddress(
-          isBMW
-            ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
-            : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai"
-        );
+      (err) => {
+        console.warn("Geolocation lookup error:", err);
         setLocatingUser(false);
+        let msg = lang === "ar" ? "تعذر تحديد موقعك الحالي. يرجى إدخال العنوان يدوياً." : "Unable to retrieve your current location. Please enter your address manually.";
+        if (err.code === 1) {
+          msg = lang === "ar" ? "تم رفض إذن تحديد الموقع. يرجى تفعيله من إعدادات المتصفح أو إدخال العنوان يدوياً." : "Location permission was denied. Please allow location access or enter your address manually.";
+        } else if (err.code === 3) {
+          msg = lang === "ar" ? "انتهت مهلة تحديد الموقع. يرجى المحاولة مرة أخرى أو إدخال العنوان يدوياً." : "Location request timed out. Please try again or enter your address manually.";
+        }
+        alert(msg);
       },
-      { timeout: 8000, enableHighAccuracy: true }
+      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
     );
   };
 

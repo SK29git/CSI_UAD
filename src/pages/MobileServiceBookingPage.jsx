@@ -573,17 +573,10 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
 
   // Helper to reverse geocode latitude and longitude to a human-readable address
   const fetchAddressFromCoords = async (lat, lon) => {
-    // Check if default AGMC showroom coordinates
-    if (Math.abs(parseFloat(lat) - 25.1325) < 0.005 && Math.abs(parseFloat(lon) - 55.2285) < 0.005) {
-      return isBMW
-        ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
-        : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai";
-    }
-
     // 1. OpenStreetMap Nominatim reverse geocode
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`,
         {
@@ -622,7 +615,7 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
     // 2. Fallback to BigDataCloud reverse geocode client
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
       const res = await fetch(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${lang === "ar" ? "ar" : "en"}`,
         { signal: controller.signal }
@@ -650,20 +643,12 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
 
   // Use GPS Current Location for Pickup Coordinates and Address
   const handleUseCurrentLocation = () => {
-    setLocatingUser(true);
-
     if (typeof window === "undefined" || !navigator.geolocation) {
-      const defaultLat = "25.1325";
-      const defaultLong = "55.2285";
-      setPickupLat(defaultLat);
-      setPickupLong(defaultLong);
-      const fallbackAddr = isBMW
-        ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
-        : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai";
-      setPickupAddress(fallbackAddr);
-      setLocatingUser(false);
+      alert(lang === "ar" ? "خدمة تحديد الموقع غير مدعومة في متصفحك" : "Geolocation is not supported by your browser.");
       return;
     }
+
+    setLocatingUser(true);
 
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
@@ -679,32 +664,23 @@ export default function MobileServiceBookingPage({ initialTab = "service" }) {
           }
         } catch (e) {
           console.warn("Error resolving address from GPS coords:", e);
+          setPickupAddress(`${lat}, ${lon}`);
         } finally {
           setLocatingUser(false);
         }
       },
-      async (err) => {
-        console.warn("Geolocation lookup error, using default coordinates:", err);
-        const defaultLat = "25.1325";
-        const defaultLong = "55.2285";
-        setPickupLat(defaultLat);
-        setPickupLong(defaultLong);
-
-        try {
-          const resolvedAddr = await fetchAddressFromCoords(defaultLat, defaultLong);
-          if (resolvedAddr) {
-            setPickupAddress(resolvedAddr);
-          }
-        } catch {
-          const fallbackAddr = isBMW
-            ? "AGMC BMW Showroom & Service, Sheikh Zayed Road, Dubai"
-            : "AGMC Geely Showroom & Service, Sheikh Zayed Road, Dubai";
-          setPickupAddress(fallbackAddr);
-        } finally {
-          setLocatingUser(false);
+      (err) => {
+        console.warn("Geolocation lookup error:", err);
+        setLocatingUser(false);
+        let msg = lang === "ar" ? "تعذر تحديد موقعك الحالي. يرجى إدخال العنوان يدوياً." : "Unable to retrieve your current location. Please enter your address manually.";
+        if (err.code === 1) {
+          msg = lang === "ar" ? "تم رفض إذن تحديد الموقع. يرجى تفعيله من إعدادات المتصفح أو إدخال العنوان يدوياً." : "Location permission was denied. Please allow location access or enter your address manually.";
+        } else if (err.code === 3) {
+          msg = lang === "ar" ? "انتهت مهلة تحديد الموقع. يرجى المحاولة مرة أخرى أو إدخال العنوان يدوياً." : "Location request timed out. Please try again or enter your address manually.";
         }
+        alert(msg);
       },
-      { timeout: 8000, enableHighAccuracy: true }
+      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
     );
   };
 
