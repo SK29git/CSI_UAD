@@ -49,6 +49,12 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
         rewrite: (path) => path.replace(/^\/zofeur-api/, '')
+      },
+      '/cxpulse-api': {
+        target: 'https://cxpulse.agmcgroup.ae',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (path) => path.replace(/^\/cxpulse-api/, '')
       }
     }
   }

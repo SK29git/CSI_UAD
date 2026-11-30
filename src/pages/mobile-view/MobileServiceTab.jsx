@@ -22,6 +22,8 @@ import {
   FaWhatsapp,
   FaChevronLeft,
   FaChevronRight,
+  FaChevronDown,
+  FaChevronUp,
   FaSun,
   FaCloudSun,
   FaMoon,
@@ -43,6 +45,7 @@ import {
   FaCrosshairs,
   FaBuilding,
   FaHashtag,
+  FaEnvelope,
 } from "react-icons/fa";
 
 const formatBookingDate = (dateStr) => {
@@ -551,6 +554,14 @@ export default function MobileServiceTab({
   const [openBookings, setOpenBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
+  const [collapsedBookings, setCollapsedBookings] = useState({});
+
+  const toggleBookingCollapse = (id) => {
+    setCollapsedBookings((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
 
   // Pick-up and Drop-off (Zofeur Ride) States
   const [pickupChassis, setPickupChassis] = useState("");
@@ -1630,12 +1641,31 @@ export default function MobileServiceTab({
       <div className="space-y-4 animate-in fade-in duration-200">
         {/* Title & Greeting matching Reference Image */}
         <div>
-          <h2 className="text-[22px] font-bold text-[#111418] tracking-tight leading-snug">
+          <h2
+            style={{
+              fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+              fontSize: "22px",
+              fontWeight: 650,
+              lineHeight: 1.2,
+              letterSpacing: "-0.01em",
+              margin: "0 0 4px",
+              color: "#111418",
+            }}
+          >
             {lang === "ar"
               ? `ماذا تحتاج سيارتك ${brandName}؟`
               : `What does your ${brandName} need?`}
           </h2>
-          <p className="text-sm text-gray-500 mt-1">
+          <p
+            style={{
+              fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+              fontSize: "14.5px",
+              fontWeight: 400,
+              lineHeight: 1.45,
+              color: "#4b5560",
+              margin: 0,
+            }}
+          >
             {lang === "ar"
               ? `عزيزي ${resolvedCustomerFirstName || "العميل"}، اختر ما تحتاج إلى المساعدة بشأنه.`
               : `Dear ${resolvedCustomerFirstName || "customer"}, choose what you need help with.`}
@@ -1974,13 +2004,30 @@ export default function MobileServiceTab({
                     b.advisorId ||
                     b.serviceAdvisorCode ||
                     "";
+                  const hasAdvisor = Boolean(advisorNameCandidate || advisorCode || b.bookedBy);
                   const advisorName =
                     advisorNameCandidate && advisorNameCandidate !== advisorCode
                       ? advisorNameCandidate
                       : advisorCode
                       ? `Advisor #${advisorCode}`
-                      : b.bookedBy || "Service Advisor";
-                  const advisorMobile = rawAdvObj.mobile || rawSaObj.mobile || b.advisorMobile || b.serviceAdvisorMobile || null;
+                      : b.bookedBy
+                      ? b.bookedBy
+                      : "-";
+                  const advisorMobile =
+                    rawAdvObj.mobile ||
+                    rawSaObj.mobile ||
+                    rawAdvObj.phone ||
+                    rawSaObj.phone ||
+                    b.advisorMobile ||
+                    b.serviceAdvisorMobile ||
+                    b.advisorPhone ||
+                    null;
+                  const advisorEmail =
+                    rawAdvObj.email ||
+                    rawSaObj.email ||
+                    b.advisorEmail ||
+                    b.serviceAdvisorEmail ||
+                    null;
                   const formattedDate = formatBookingDate(b.date || b.createdDate || b.appointmentDate || b.serviceDate);
                   const formattedTime = formatBookingTime(b.time || b.appointmentTime || b.timeSlot);
                   const vehicleDesc =
@@ -1993,16 +2040,21 @@ export default function MobileServiceTab({
                     b.open !== false ? (lang === "ar" ? "نشط / مفتوح" : "Open / Active") : lang === "ar" ? "مكتمل" : "Closed";
                   const bookingStatus = b.bookingStatus || b.status || (lang === "ar" ? "تم الحجز" : "Booked");
 
+                  const isCollapsed = Boolean(collapsedBookings[bookingId]);
+
                   return (
                     <div
                       key={bookingId}
-                      className="p-4 bg-white border border-gray-200 rounded-2xl space-y-3 shadow-2xs"
+                      className="p-3.5 bg-white border border-gray-200 rounded-2xl space-y-2.5 shadow-2xs transition-all"
                       style={{
                         fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
                       }}
                     >
-                      {/* Header: Full Workshop Booking Details - #{bookingId} */}
-                      <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
+                      {/* Header: Full Workshop Booking Details - #{bookingId} with Collapse Toggle */}
+                      <div
+                        className="flex items-center justify-between gap-2 cursor-pointer select-none"
+                        onClick={() => toggleBookingCollapse(bookingId)}
+                      >
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-mono font-bold text-blue-700 text-xs bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                             #{bookingId}
@@ -2014,13 +2066,43 @@ export default function MobileServiceTab({
                             {bookingStatus}
                           </span>
                         </div>
-                        {b.jobNumber && b.jobNumber !== "0" && (
-                          <span className="text-[10px] text-gray-400 font-mono">Job #{b.jobNumber}</span>
-                        )}
+
+                        <div className="flex items-center gap-1.5">
+                          {b.jobNumber && b.jobNumber !== "0" && (
+                            <span className="text-[10px] text-gray-400 font-mono">Job #{b.jobNumber}</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleBookingCollapse(bookingId);
+                            }}
+                            className="p-1 text-gray-500 hover:text-black rounded-md hover:bg-gray-100 transition-colors flex items-center justify-center cursor-pointer"
+                            aria-label={isCollapsed ? "Expand booking" : "Collapse booking"}
+                          >
+                            {isCollapsed ? (
+                              <FaChevronDown className="text-xs text-gray-600" />
+                            ) : (
+                              <FaChevronUp className="text-xs text-gray-600" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Details Card */}
-                      <div className="p-3 bg-[#f6f6f6] rounded-xl space-y-2 text-xs">
+                      {/* Summary row when collapsed */}
+                      {isCollapsed && (
+                        <div
+                          className="pt-1.5 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600 cursor-pointer"
+                          onClick={() => toggleBookingCollapse(bookingId)}
+                        >
+                          <span className="font-semibold text-gray-900 truncate max-w-[200px]">{vehicleDesc}</span>
+                          <span className="font-mono text-[11px] text-gray-500">{formattedDate}</span>
+                        </div>
+                      )}
+
+                      {/* Details Card (Collapsible) */}
+                      {!isCollapsed && (
+                        <div className="p-3 bg-[#f6f6f6] rounded-xl space-y-2 text-xs border-t border-gray-100 mt-1 animate-in fade-in duration-150">
                         {/* Service Date & Time */}
                         <div className="flex justify-between items-center py-0.5">
                           <span className="text-gray-500 font-medium flex items-center gap-1.5">
@@ -2049,8 +2131,8 @@ export default function MobileServiceTab({
                             <span className="text-gray-500 font-medium">
                               {vin ? "VIN" : lang === "ar" ? "رقم اللوحة" : "Plate"}
                             </span>
-                            <span className="font-mono text-gray-700 text-right font-semibold">
-                              {vin ? (vin.length > 10 ? `...${vin.slice(-8)}` : vin) : b.plateNumber || plateNo}
+                            <span className="font-mono text-gray-700 text-right font-semibold select-all">
+                              {vin || b.plateNumber || plateNo}
                             </span>
                           </div>
                         )}
@@ -2066,46 +2148,50 @@ export default function MobileServiceTab({
                           </span>
                         </div>
 
-                        {/* Service Advisor */}
+                        {/* Service Advisor Details */}
                         <div className="flex justify-between items-center py-0.5 border-t border-gray-200/60 pt-1.5">
                           <span className="text-gray-500 font-medium flex items-center gap-1.5">
                             <FaUserTie className="text-gray-400 text-[11px]" />
                             {lang === "ar" ? "مستشار الصيانة" : "Service Advisor"}
                           </span>
-                          <span className="font-bold text-blue-900 text-right">
+                          <span className={`text-right ${hasAdvisor ? "font-bold text-blue-900" : "font-medium text-gray-500 italic"}`}>
                             {advisorName}
                           </span>
                         </div>
-                      </div>
 
-                      {/* WhatsApp Button */}
-                      <a
-                        href={`https://wa.me/${
-                          advisorMobile ? advisorMobile.replace(/\D/g, "") : isBMW ? "9718002462" : "97180043359"
-                        }?text=${encodeURIComponent(
-                          `Hello AGMC, I would like an update on workshop booking #${bookingId} for ${vehicleDesc}.`
-                        )}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: "8px",
-                          width: "100%",
-                          height: "46px",
-                          borderRadius: "12px",
-                          background: "#128c4b",
-                          color: "#ffffff",
-                          fontWeight: 600,
-                          fontSize: "13.5px",
-                          textDecoration: "none",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <FaWhatsapp style={{ fontSize: "18px" }} />
-                        <span>{lang === "ar" ? "التواصل مع مستشار الصيانة" : "Chat with Service Advisor"}</span>
-                      </a>
+                        {/* Advisor Mobile / Phone (if returned by API) */}
+                        {advisorMobile && (
+                          <div className="flex justify-between items-center py-0.5 border-t border-gray-200/60 pt-1.5">
+                            <span className="text-gray-500 font-medium flex items-center gap-1.5">
+                              <FaPhoneAlt className="text-gray-400 text-[10px]" />
+                              {lang === "ar" ? "هاتف المستشار" : "Advisor Mobile"}
+                            </span>
+                            <a
+                              href={`tel:${advisorMobile}`}
+                              className="font-mono font-semibold text-blue-700 hover:underline text-right"
+                            >
+                              {advisorMobile}
+                            </a>
+                          </div>
+                        )}
+
+                        {/* Advisor Email (if returned by API) */}
+                        {advisorEmail && (
+                          <div className="flex justify-between items-center py-0.5 border-t border-gray-200/60 pt-1.5">
+                            <span className="text-gray-500 font-medium flex items-center gap-1.5">
+                              <FaEnvelope className="text-gray-400 text-[10px]" />
+                              {lang === "ar" ? "بريد المستشار" : "Advisor Email"}
+                            </span>
+                            <a
+                              href={`mailto:${advisorEmail}`}
+                              className="font-medium text-blue-700 hover:underline text-right truncate max-w-[200px]"
+                            >
+                              {advisorEmail}
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                      )}
                     </div>
                   );
                 })}

@@ -289,7 +289,57 @@ export default function MobileSalesTab({
   const isBMW = String(group || "").toUpperCase() === "BMW";
   const isGeely = String(group || "").toUpperCase() === "GEELY";
   const defaultMake = isBMW ? "BMW" : "Geely";
-  const currentBranches = isBMW ? BMW_BRANCHES : GEELY_BRANCHES;
+  const defaultBranches = isBMW ? BMW_BRANCHES : GEELY_BRANCHES;
+
+  // Real branches and fleet vehicles fetched from API (filtered to only vehicles/branches available in Keyloop)
+  const [apiBranches, setApiBranches] = useState([]);
+  const [fleetVehicles, setFleetVehicles] = useState([]);
+  const [loadingBranches, setLoadingBranches] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchShowroomBranches() {
+      setLoadingBranches(true);
+      try {
+        const dynamicGroup = isBMW ? "BMW" : "Geely";
+        const res = await apiFetch(`/api/v1/test-drives/vehicles?group=${encodeURIComponent(dynamicGroup)}`);
+        if (isMounted && res && res.ok && Array.isArray(res.data) && res.data.length > 0) {
+          setFleetVehicles(res.data);
+          const map = new Map();
+          res.data.forEach((item) => {
+            const b = item.branch;
+            if (b && (b.code || b.name)) {
+              const code = String(b.code || "").trim();
+              const name = String(b.name || "").trim();
+              if (code && !map.has(code)) {
+                map.set(code, {
+                  code,
+                  name: name || `Branch ${code}`,
+                });
+              }
+            }
+          });
+
+          if (map.size > 0) {
+            const list = Array.from(map.values());
+            setApiBranches(list);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to fetch showroom branches from API:", err);
+      } finally {
+        if (isMounted) setLoadingBranches(false);
+      }
+    }
+
+    fetchShowroomBranches();
+    return () => {
+      isMounted = false;
+    };
+  }, [isBMW, group]);
+
+  const currentBranches = apiBranches.length > 0 ? apiBranches : defaultBranches;
 
   // View Mode: 'options' (first page) | 'salesScreen' (the screens earlier made) | 'done'
   const [viewMode, setViewMode] = useState("options");
@@ -435,7 +485,79 @@ export default function MobileSalesTab({
   const [enquiryRef, setEnquiryRef] = useState(null);
   const [error, setError] = useState(null);
 
-  const availableModels = getModelsForBrand(isGeely ? "Geely" : makeBrand);
+  // --- 2. TEST DRIVE & DEMO STATE ---
+  const [testDriveSubTab, setTestDriveSubTab] = useState("bookings");
+  const [apptEnquiryId, setApptEnquiryId] = useState("");
+  const [apptBranch, setApptBranch] = useState(
+    currentBranches[0] ? `${currentBranches[0].code} - ${currentBranches[0].name}` : "10 - Sheikh Zayed Rd"
+  );
+
+  // Sync selected branch if initial default was set before API branches loaded
+  useEffect(() => {
+    if (currentBranches.length > 0) {
+      const match = currentBranches.find((b) => `${b.code} - ${b.name}` === apptBranch);
+      if (!match) {
+        setApptBranch(`${currentBranches[0].code} - ${currentBranches[0].name}`);
+      }
+    }
+  }, [currentBranches]);
+
+  const defaultCatalogModels = getModelsForBrand(isGeely ? "Geely" : makeBrand);
+
+  // Dynamic models available from the live API fleet:
+  // For Test Drive, filter models strictly to those available at the selected branch
+  const availableModels = useMemo(() => {
+    if (!fleetVehicles || fleetVehicles.length === 0) {
+      return defaultCatalogModels;
+    }
+
+    const cleanSelectedCode = String(apptBranch || "").split(" - ")[0].trim();
+    const cleanSelectedName = cleanLocationName(String(apptBranch || "").split(" - ")[1] || apptBranch || "").toLowerCase();
+
+    const branchModels = new Set();
+    const allFleetModels = new Set();
+
+    fleetVehicles.forEach((item) => {
+      const m = item.vehicle?.model || item.vehicle?.description || "";
+      if (!m) return;
+      const cleanM = String(m).trim();
+      allFleetModels.add(cleanM);
+
+      const b = item.branch || {};
+      const itemCode = String(b.code || "").trim();
+      const itemName = cleanLocationName(b.name || "").toLowerCase();
+
+      // Check branch match by numeric/sub code or clean location name
+      const isMatch =
+        (cleanSelectedCode && (itemCode === cleanSelectedCode || itemCode.endsWith(cleanSelectedCode) || cleanSelectedCode.endsWith(itemCode))) ||
+        (cleanSelectedName && itemName && (itemName.includes(cleanSelectedName) || cleanSelectedName.includes(itemName)));
+
+      if (isMatch) {
+        branchModels.add(cleanM);
+      }
+    });
+
+    // In Test Drive mode, strictly use models available at the chosen branch (fallback to all active fleet models)
+    if (salesSubTab === "testDrive") {
+      if (branchModels.size > 0) return Array.from(branchModels);
+      if (allFleetModels.size > 0) return Array.from(allFleetModels);
+    }
+
+    // For general inquiry or fallback, use all active fleet models
+    if (allFleetModels.size > 0) {
+      return Array.from(allFleetModels);
+    }
+    return defaultCatalogModels;
+  }, [fleetVehicles, apptBranch, salesSubTab, isGeely, makeBrand, defaultCatalogModels]);
+
+  // When selected branch changes in Test Drive, auto-reset or select valid model if current model is not at that branch
+  useEffect(() => {
+    if (salesSubTab === "testDrive" && availableModels.length > 0) {
+      if (!model || !availableModels.includes(model)) {
+        setModel(availableModels[0]);
+      }
+    }
+  }, [availableModels, salesSubTab]);
 
   // Validation for all mandatory details (marked with *):
   // Location *, First Name *, Last Name *, Mobile *, Email Address *, Model *
@@ -602,6 +724,13 @@ export default function MobileSalesTab({
     customer?.enquiryNo ||
     null;
 
+  // Auto-sync enquiryNumber to apptEnquiryId when enquiry is resolved
+  useEffect(() => {
+    if (enquiryNumber && !apptEnquiryId) {
+      setApptEnquiryId(String(enquiryNumber));
+    }
+  }, [enquiryNumber, apptEnquiryId]);
+
   const enquiryStatus =
     rawEnq?.status ||
     rawEnq?.outcome ||
@@ -687,12 +816,6 @@ export default function MobileSalesTab({
     }
   };
 
-  // --- 2. TEST DRIVE & DEMO STATE ---
-  const [testDriveSubTab, setTestDriveSubTab] = useState("bookings");
-  const [apptEnquiryId, setApptEnquiryId] = useState(enquiryNumber || "");
-  const [apptBranch, setApptBranch] = useState(
-    currentBranches[0] ? `${currentBranches[0].code} - ${currentBranches[0].name}` : "10 - Sheikh Zayed Rd"
-  );
   const [apptDate, setApptDate] = useState(() => {
     const tomorrow = new Date(Date.now() + 86400000);
     return tomorrow.toISOString().split("T")[0];
@@ -981,10 +1104,10 @@ export default function MobileSalesTab({
               ? "لقد قمنا بتسجيل طلب حجز موعد صالة العرض بنجاح. سنتابع معك عبر واتساب."
               : "لقد قمنا بتسجيل طلبك بنجاح. سنتابع معك عبر واتساب."
             : selectedOptionId === "test"
-            ? "We've noted your request for a test drive booking. We'll continue on WhatsApp."
+            ? "We've noted your request for a test drive booking."
             : selectedOptionId === "visit"
-            ? "We've noted your request for a showroom appointment. We'll continue on WhatsApp."
-            : `We've noted your request for ${selectedOption?.titleEn?.toLowerCase() || "new vehicle enquiry"}. We'll continue on WhatsApp.`}
+            ? "We've noted your request for a showroom appointment."
+            : `We've noted your request for ${selectedOption?.titleEn?.toLowerCase() || "new vehicle enquiry"}.`}
         </p>
 
         {/* Soft Grey Details Card */}
@@ -1105,7 +1228,7 @@ export default function MobileSalesTab({
                 : salesSubTab === "appointment"
                 ? (lang === "ar" ? "حجز موعد صالة العرض" : "Book Showroom Appointment")
                 : salesSubTab === "salesFollow"
-                ? (lang === "ar" ? "مسؤول المبيعات والمتابعة" : "Sales Executive & Follow-Up")
+                ? (lang === "ar" ? "مسؤول المبيعات والمتابعة" : "Follow-Up")
                 : (lang === "ar" ? "خدمات المبيعات" : "Sales Services")}
             </h2>
             <p className="text-xs text-gray-500 mt-1 leading-snug">
@@ -1873,10 +1996,11 @@ export default function MobileSalesTab({
         <h2
           style={{
             fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-            fontSize: "20px",
-            fontWeight: "700",
-            lineHeight: "1.25",
+            fontSize: "22px",
+            fontWeight: 650,
+            lineHeight: 1.2,
             letterSpacing: "-0.01em",
+            margin: "0 0 4px",
             color: "#111418",
           }}
         >
@@ -1885,11 +2009,11 @@ export default function MobileSalesTab({
         <p
           style={{
             fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-            fontSize: "14px",
-            fontWeight: "400",
-            lineHeight: "1.4",
+            fontSize: "14.5px",
+            fontWeight: 400,
+            lineHeight: 1.45,
             color: "#4b5560",
-            marginTop: "4px",
+            margin: 0,
           }}
         >
           {lang === "ar"

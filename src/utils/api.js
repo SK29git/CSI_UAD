@@ -1789,3 +1789,51 @@ export async function createZofeurVendorBooking(payload, token) {
   }
 }
 
+/**
+ * 15. Create CXPulse Ticket (POST https://cxpulse.agmcgroup.ae/api/integration/v1/tickets)
+ */
+export async function createCxPulseTicket({ subject, description, customerName, priority = "medium" }) {
+  const isBrowser = typeof window !== "undefined";
+  const isLocal = isBrowser && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+  const apiKey = "sk-TqK7DAFxyt6jMTbY0jemlZtkjdzmPMAJnoQvLx6xqoA";
+  const headers = {
+    "X-API-Key": apiKey,
+    "Content-Type": "application/json",
+  };
+
+  const body = JSON.stringify({
+    subject: subject || "Customer Feedback",
+    description: description || "Feedback from mobile view",
+    customerName: customerName || "Customer",
+    priority: priority || "medium",
+  });
+
+  const urls = isLocal
+    ? ["/cxpulse-api/api/integration/v1/tickets", "https://cxpulse.agmcgroup.ae/api/integration/v1/tickets"]
+    : ["https://cxpulse.agmcgroup.ae/api/integration/v1/tickets", "/cxpulse-api/api/integration/v1/tickets"];
+
+  let lastError = null;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers,
+        body,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok || res.status === 201) {
+        return { ok: true, status: res.status, data };
+      } else {
+        lastError = data?.message || data?.error || `Ticket creation failed with status ${res.status}`;
+      }
+    } catch (err) {
+      lastError = err.message || "Network error while connecting to CXPulse API";
+    }
+  }
+
+  return { ok: false, error: lastError };
+}
+
+
