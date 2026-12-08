@@ -19,7 +19,7 @@ import {
   FaShieldAlt
 } from 'react-icons/fa';
 
-const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY'];
+const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY', 'INEOS'];
 const SOURCE_OPTIONS = [
   'Walk-in',
   'Customer Call',

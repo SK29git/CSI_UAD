@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useCustomer } from "../context/CustomerContext";
-import { apiFetch, createSalesFollowUpCase } from "../utils/api";
+import { apiFetch, createSalesFollowUpCase, createServiceFollowUpCase } from "../utils/api";
 import VehiclePackagesModal from "./VehiclePackagesModal";
 import {
   FaWrench,
@@ -201,7 +201,10 @@ export default function SalesAfterSalesView({
     };
 
     try {
-      const res = await createSalesFollowUpCase(payload);
+      const res =
+        mode === "service"
+          ? await createServiceFollowUpCase(payload)
+          : await createSalesFollowUpCase(payload);
       if (res && (res.ok || res.taskId)) {
         setFollowUpToast({
           isError: false,

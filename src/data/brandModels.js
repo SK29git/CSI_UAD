@@ -313,8 +313,18 @@ export const BMW_BRANCHES = [
   { code: '99', name: 'Head Office' }
 ];
 
+export const INEOS_BRANCHES = [
+  { code: '10', name: 'Ineos - SZR' },
+  { code: '25', name: 'Ineos - Sajja' },
+  { code: '410', name: 'Ineos - 410' },
+  { code: '99', name: 'Ineos - Head Office' }
+];
+
 export function getBranchesForGroup(groupName) {
   const grp = String(groupName || '').toUpperCase();
+  if (grp.includes('INEOS')) {
+    return INEOS_BRANCHES;
+  }
   if (grp.includes('GEELY') || grp === 'GALAXY' || grp === 'RIDDARA') {
     return GEELY_BRANCHES;
   }

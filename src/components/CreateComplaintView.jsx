@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useCustomer } from "../context/CustomerContext";
-import { createComplaintCase } from "../utils/api";
+import { createComplaintCase, createComplaintRpaCase } from "../utils/api";
 import {
   COMPLAINT_BRANCHES,
   COMPLAINT_DEPARTMENTS,
@@ -267,28 +267,58 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
     };
 
     try {
-      const res = await createComplaintCase(details);
+      const rpaDetails = {
+        group: group || "BMW",
+        customerId: details.customerId,
+        customerName: details.customerName,
+        branch: String(details.branch || "10").split(" - ")[0].trim(),
+        department: details.department,
+        source: details.source,
+        complaintPriority: details.complaintPriority,
+        complaintGroup: details.complaintGroup,
+        category: details.category,
+        complaint: details.complaint,
+        externalReference: details.externalRef,
+        dateReceived: new Date().toISOString().split("T")[0],
+        registrationNumber:
+          customer?.registrationNumber ||
+          customer?.plateNo ||
+          customer?.plateNumber ||
+          "",
+        salesExecutiveId: selectedUser?.id || "pattepu",
+      };
 
-      if (res && res.ok) {
+      const [restSettled, rpaSettled] = await Promise.allSettled([
+        createComplaintCase(details),
+        createComplaintRpaCase(rpaDetails),
+      ]);
+
+      const res = restSettled.status === "fulfilled" ? restSettled.value : null;
+      const rpaRes = rpaSettled.status === "fulfilled" ? rpaSettled.value : null;
+
+      if ((res && res.ok) || (rpaRes && (rpaRes.ok || rpaRes.taskId))) {
         setIsSuccessCreated(true);
         const returnedRef =
-          res.referenceId || res.data?.referenceId || details.externalRef;
+          res?.referenceId || res?.data?.referenceId || details.externalRef;
         const keyloopStatus =
-          res.keyloopStatus || res.data?.keyloop?.status || null;
+          res?.keyloopStatus ||
+          res?.data?.keyloop?.status ||
+          (rpaRes?.taskId ? `RPA ${rpaRes.status || "QUEUED"}` : null);
         const cxTicketId =
-          res.cxTicketId ||
-          res.ticketNumber ||
-          res.data?.ticketNumber ||
-          res.data?.cxTicketId ||
-          res.data?.cxpulse?.ticketNumber ||
-          res.data?.cxpulse?.reference ||
-          res.data?.cxpulse?.ticketId ||
-          (typeof res.cxpulseDetail === "object"
-            ? res.cxpulseDetail?.ticketNumber ||
-              res.cxpulseDetail?.ticketId ||
-              res.cxpulseDetail?.id
+          res?.cxTicketId ||
+          res?.ticketNumber ||
+          res?.data?.ticketNumber ||
+          res?.data?.cxTicketId ||
+          res?.data?.cxpulse?.ticketNumber ||
+          res?.data?.cxpulse?.reference ||
+          res?.data?.cxpulse?.ticketId ||
+          (typeof res?.cxpulseDetail === "object"
+            ? res?.cxpulseDetail?.ticketNumber ||
+              res?.cxpulseDetail?.ticketId ||
+              res?.cxpulseDetail?.id
             : null) ||
-          res.data?.cxpulse?.detail?.ticketNumber ||
+          res?.data?.cxpulse?.detail?.ticketNumber ||
+          rpaRes?.taskId ||
           `CX-${returnedRef}`;
 
         // Show success toast notification with API returned referenceId, CX ticket ID and status
@@ -317,9 +347,15 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
           setIsSuccessCreated(false);
         }, 5000);
       } else {
+        const restErr = restSettled.status === "rejected" ? restSettled.reason?.message : null;
+        const rpaErr = rpaSettled.status === "rejected" ? rpaSettled.reason?.message : null;
         setToast({
           isError: true,
-          message: res?.errorMessage || "Failed to create complaint ticket",
+          message:
+            res?.errorMessage ||
+            restErr ||
+            rpaErr ||
+            "Failed to create complaint ticket",
         });
       }
     } catch (err) {

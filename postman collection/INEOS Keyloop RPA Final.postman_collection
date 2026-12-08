@@ -1,0 +1,963 @@
+{
+  "info": {
+    "_postman_id": "ab669737-df5b-42c6-8ebb-0eea69ef1c09",
+    "name": "INEOS Keyloop RPA",
+    "description": "The INEOS cases trained so far, against POST /api/intake/cases with group INEOS, plus the status endpoint. Both requests run CONVERT_PROSPECT_TO_ENQUIRY_INEOS: send exactly one of prospectId (a lead: converted to a customer first, Autoline's Quick Correct validation filled from the request) and customerId (an existing customer, picked by name when the number matches several). Set apiKey to the backend's RPA_INTAKE_API_KEY (dev-key locally). Branch and dropdown values must be exactly as Autoline lists them; dates are ISO (yyyy-MM-dd). Use a fresh personalId per lead: a repeated one raises the duplicate prompt, which the flow answers Continue creating new Customer.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "56440035",
+    "_collection_link": "https://go.postman.co/collection/56440035-ab669737-df5b-42c6-8ebb-0eea69ef1c09?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Ineos Create Customer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CREATE_CUSTOMER\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"branch\": \"10\",\n        \"titleCode\": \"Mrs.\",\n        \"firstName\": \"Sara\",\n        \"surname\": \"Khan\",\n        \"area\": \"Al Mamzar\",\n        \"city\": \"Dubai\",\n        \"country\": \"United Arab Emirates\",\n        \"mobile\": \"0514789032\",\n        \"email\": \"sara.khan@example.com\",\n        \"sourceOfInformation\": \"EMI\",\n        \"personalId\": \"784-1990-423786423784-1\",\n        \"dateOfBirth\": \"1990-01-12\",\n        \"dataVerified\": \"DV 11/2026\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "Creates an INEOS customer (CREATE_CUSTOMER, group INEOS: Ineos-Customer-Creation, recorded 2026-11-27): Inbound Manual Call > Customer > the Create Customer branch row by code (branch \"10 - Ineos - SZR\", \"10\" or \"0010\"; 10, 25, 40, 80, 99) > title, names, mobile, email, the Address Editor (area, city, country from its list), Source (code, EM by default) > OK > Quick Correct: demographicCode and nationality picked from their dropdowns by name (e.g. Asia, India), dob, personalId, idCardNumber, idExpiryDate, idIssuingAuthority, each typed only when Autoline asks for it. The result carries customerId, customerName and each value as read back."
+      },
+      "response": []
+    },
+    {
+      "name": "Get Status",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('found', function () { pm.response.to.have.status(200); });\nconsole.log(pm.response.text());"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases/{{taskId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases",
+            "{{taskId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Customer to Enquiry",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CONVERT_PROSPECT_TO_ENQUIRY\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"customerId\": \"34902\",\n        \"customerName\": \"Ahmad Obaid\",\n        \"branch\": \"10 - Ineos - SZR\",\n        \"vehicleType\": \"new\",\n        \"manufacturer\": \"INEOS\",\n        \"model\": \"Station Wagon\",\n        \"purchaseType\": \"Private\",\n        \"dateRequired\": \"2027-01-12\",\n        \"vehicleDescription\": \"INEOS black colour\",\n        \"notes\": \"Customer interested\",\n        \"salesExecutiveId\": \"pattepu\",\n        \"dueDate\": \"2026-11-28\",\n        \"dueTime\": \"15:00\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "Existing INEOS customer to enquiry (CONVERT_PROSPECT_TO_ENQUIRY with customerId, group INEOS: Ineos-Customer-To-Enquiry, recorded 2026-11-27): Inbound Manual Call, the customer by number (card by name), CRMOUTBOUND script, Sale Enquiry (vehicleType, manufacturer INEOS, model Station Wagon / G01D or Quartermaster / G09D, branch by code), purchaseType, dateRequired, vehicleDescription, notes (also the Sale Enquiry Notes unless vehicleNotes is sent), follow-up (salesExecutiveId, dueDate, dueTime, branch number 410), the Ineos Call Centre Lead event, call notes, Finish, Task Action Yes, the New Enquiry with the sales executive saved. Required: customerId, branch, model, salesExecutiveId, dueDate, dueTime. Result: customerId, customerName, enquiry, followupId, dueDateSet, dueTimeSet, followupBranch, dateRequiredSet, salesExecutiveSet."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Book Demo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"BOOK_DEMO_VEHICLE\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"enquiryId\": \"2650\",\n        \"vehicleId\": \"697\",\n        \"branch\": \"10 - Ineos - SZR\",\n        \"startAt\": \"2026-12-05T12:00\",\n        \"endAt\": \"2026-12-05T12:30\",\n        \"salesExecutiveId\": \"pattepu\",\n        \"productGenius\": \"kunnath\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "A test drive (demonstrator) booking on an INEOS enquiry (BOOK_DEMO_VEHICLE, group INEOS: Ineos-Book-Demo, recorded 2026-11-27): Sales Activity, the enquiry by number, Open Enquiry, Edit, Book demo, Demonstration at a later date, the Future Booking Date dialog: vehicleId (Autoline vehicle number), Date out / Time from startAt, Date In / Time from endAt (Dubai local, same day, inside working hours), Out and In Branch as 04 + the branch code (branch \"10 - Ineos - SZR\", \"10\" or \"0410\" all give 0410; 10, 25, 40, 80, 99), Sales executive (salesExecutiveId, optional), Approved by (productGenius, optional); OK, Save. enquiryId is required. The result carries enquiry, dateOutHeld, timeOutHeld, dateInHeld, timeInHeld."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Cancel Test Drive",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CANCEL_DEMO_VEHICLE\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"enquiryId\": \"2651\",\n        \"reason\": \"Customer cancelled the test drive\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "Cancels the demonstrator (test drive) booking on an INEOS enquiry (CANCEL_DEMO_VEHICLE_INEOS): the enquiry items icon, Cancel demonstrator booking, the optional reason as the booking comment, OK, Done, Save. Fails when the enquiry holds no booking. The result carries enquiryId."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Reschedule Demo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"RESCHEDULE_DEMO_VEHICLE\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"enquiryId\": \"2651\",\n        \"branch\": \"10 - Ineos - SZR\",\n        \"startAt\": \"2026-11-30T12:00\",\n        \"endAt\": \"2026-11-30T12:30\",\n        \"salesExecutiveId\": \"kunnath\",\n        \"productGenius\": \"pattepu\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "Moves the test drive on an INEOS enquiry (RESCHEDULE_DEMO_VEHICLE_INEOS): items icon > Amend demonstrator booking, new vehicle (optional), date and times, branch (optional, caption or short code), sales executive (optional). The result carries enquiryId, vehicle, rescheduledDate, rescheduledTimeFrom, rescheduledTimeTo, rescheduledBranch, salesExecutive. Routed for INEOS on the AGMC-Interface (ccaas) backend; the local dev backend has no group routing for reschedules yet."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Prospect To Customer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CONVERT_PROSPECT_TO_CUSTOMER\",\n    \"createdBy\": \"genesys\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"prospectId\": \"194752\",\n        \"customerName\": \"Mohammad Niraz\",\n        \"branch\": \"10\",\n        \"titleCode\": \"Mr\",\n        \"area\": \"Al Khail\",\n        \"city\": \"Dubai\",\n        \"country\": \"United Arab Emirates\",\n        // \"sourceOfInformation\": \"EM\",\n        \"personalId\": \"784-1985-1234567-1\",\n        \"dob\": \"2000-11-10\",\n        \"dataVerified\": \"DV 11/2026\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "An INEOS lead converted to a customer, no enquiry (CONVERT_PROSPECT_TO_CUSTOMER, group INEOS, definition Ineos-Prospect-To-Customer): Inbound Manual Call, the lead by number (and name when sent), View Lead, Convert to customer..., the branch row by its code, title, Address Editor (Area, City, Country), Source of information (sourceOfInformation, required: the Source code, e.g. EM), then Quick Correct (Demographic code and Nationality picked from their lists, date of birth, Personal ID, ID card, expiry, authority). Returns customerId (from \"Customer (n) - ...\" on Lead Details), leadId, customerName, the branch row and each value chosen or typed.\n\nprospectId must be a lead that is not converted yet: 71051 became customer 45352 on 2026-11-10 and 151551 became 45651 on 2026-11-27. branch: caption or code (10, 25, 40, 80, 99)."
+      },
+      "response": []
+    },
+    {
+      "name": "Prospect to Enquiry",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CONVERT_PROSPECT_TO_ENQUIRY\",\n    \"createdBy\": \"genesys\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"prospectId\": \"194755\",\n        \"customerName\": \"Mohammad King\",\n        \"branch\": \"10 - Ineos - SZR\",\n        \"titleCode\": \"Mr\",\n        \"area\": \"Al Khail\",\n        \"city\": \"Dubai\",\n        \"country\": \"United Arab Emirates\",\n        \"sourceOfInformation\": \"EMI\",\n        \"dob\": \"2000-01-12\",\n        \"personalId\": \"784-2000-655845-1\",\n        \"dataVerified\": \"DV 12/2026\",\n        \"vehicleType\": \"new\",\n        \"manufacturer\": \"INEOS\",\n        \"model\": \"Station Wagon\",\n        \"purchaseType\": \"Private\",\n        \"dateRequired\": \"2027-01-10\",\n        \"vehicleDescription\": \"black color\",\n        \"notes\": \"Customer interested\",\n        \"salesExecutiveId\": \"kunnath\",\n        \"dueDate\": \"2026-12-02\",\n        \"dueTime\": \"13:00\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "Lead (prospect) to customer to enquiry (Ineos-Prospect-To-Enquiry): Inbound Manual Call, the lead by number, View Lead, Convert to customer (branch row, title, Address Editor, Source of information, Quick Correct), then CRMOUTBOUND Sale Enquiry (vehicle type, INEOS, model G01D/Station Wagon or G09D/Quartermaster, branch, purchase type, date required, description, notes), the follow-up (sales executive, due date and time, branch 410), the Ineos Call Centre Lead event, call notes, Task Action Yes, the New Enquiry sales executive, Save. A lead converted already goes straight to its enquiry.\n\nRequired: sourceOfInformation (the Source code, e.g. EM), salesExecutiveId, dueDate, dueTime. Result: leadId, customerId, customerName, the values chosen or typed, enquiry."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Sales Follow Up",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CREATE_SALES_FOLLOW_UP\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"customerId\": \"45703\",\n        \"customerName\": \"Musaab Khan\",\n        \"salesExecutiveId\": \"pattepu\",\n        \"dueDate\": \"2026-11-29\",\n        \"dueTime\": \"11:00\",\n        \"branchCode\": \"410\",\n        \"notes\": \"Customer asking for the enquiry update\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "INEOS sales follow-up (Ineos-Sales-Follow-Up, recorded 2026-11-27): Inbound Manual Call, the customer by number (its card by name when sent), Select Script > CRMOUTBOUND, Follow Up, Followup ID (the sales executive), Due Date, Due Time, Branch code, the Inbound Sales follow-up event with the notes, call notes, Finish (Task Action answered No).\n\nbranchCode: the branch number (410) or its code (10). script: CRMOUTBOUND or left out. Result: customer, followupId, dueDateSet, dueTimeSet, followupBranch."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Create sales task",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CREATE_SALES_TASK\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"customerId\": \"46002\",\n        \"customerName\": \"Mohammad Niraz\",\n        \"callScript\": \"CRMOUTBOUND\",\n        \"vehicleType\": \"New\",\n        \"manufacturer\": \"INEOS\",\n        \"model\": \"Station Wagon\",\n        \"branchCode\": \"10\",\n        \"purchaseType\": \"Private\",\n        \"dateRequired\": \"2027-02-15\",\n        \"vehicleDescription\": \"INEOS yellow\",\n        \"vehicleNotes\": \"Customer interested in buying\",\n        // \"eventType\": \"CINE01\",\n        \"eventTypes\": [\n            \"CINE01\",\n            \"CINE02\",\n            \"CINE03\"\n        ],\n        \"whoPrompted\": \"OUTBOUND\",\n        \"notes\": \"Customer requested a call back\",\n        \"salesExecutiveId\": \"pattepu\",\n        \"dueDate\": \"2026-11-29\",\n        \"dueTime\": \"12:00\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "INEOS sales task (Ineos-Sales-Task, recorded 2026-11-27, in the Geely and BMW sales tasks' shape): the customer by number, CRMOUTBOUND Sale Enquiry (vehicle type, INEOS, model, branch, purchase type, date required, description, vehicle notes), the follow-up (sales executive, due date and time, branch 410), the Ineos Call Centre Lead event, then up to five more events ticked and opened (eventType and eventTypes, by code or reference: CINE01 LIWA_EVENT_INEOS_LAUNCH, CINE02 INEOS_ADVENTURE_HQ, CINE03 INEOS_WAFI_MALL_ACTIVAITON, CINE04 INEOS_ALJADA, CINE05 INEOS_The_Yard, CINE06 INEOS_Driven_Café_AD, CGE19 Albatha Automotive 15% Offer), each with the branch, the sales executive, Who prompted (code or name: OUTBOUND, INBOUND, MARKETIN, WALKIN ...) and the notes; call notes; Finish; Task Action No."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Update Customer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"UPDATE_CUSTOMER\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"createdBy\": \"genesys\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"customerId\": \"45703\",\n        \"customerName\": \"Musab Sheikh\",\n        \"firstName\": \"Musaab\",\n        \"surname\": \"Khan\",\n        \"area\": \"Jumeira\",\n        \"city\": \"Dubai\",\n        \"country\": \"United Arab Emirates\",\n        \"mobile\": \"0523635958\",\n        \"email\": \"musaab.khan@example.com\",\n        \"personalId\": \"784199012345678\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "Updates an existing INEOS customer on Customer Details (UPDATE_CUSTOMER, group INEOS: Ineos-Customer-Update, recorded 2026-11-27, the Geely flow): Inbound Manual Call > View Customer > Amend, then first name, surname, the Address Editor (area, city, country, postcode), mobile (a Customers With The Same Telephone Number box is answered Continue), e-mail, Additional's date of birth (ISO) and Personal ID (Emirates ID), saved. Every field is optional and typed only when sent (left out or blank, its part is skipped); at least one is required. No Lifestyle Information here: dataVerified and the verification flags go with CUSTOMER_DATA_VERIFICATION. customerName (optional, as the card spells it without the title) is checked against the card. The result carries <field>Set for each sent field and saveWarning."
+      },
+      "response": []
+    },
+    {
+      "name": "INEOS Customer Data Verification",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });\nif (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }\nelse { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"caseType\": \"CUSTOMER_DATA_VERIFICATION\",\n  \"callbackUrl\": \"{{callbackUrl}}\",\n  \"createdBy\": \"{{createdBy}}\",\n  \"details\": {\n    \"group\": \"INEOS\",\n    \"customerId\": \"45703\",\n    \"documentsVerified\": \"No\",\n    \"trackEmiratesIdVerification\": \"Yes\",\n    \"trackMulkiyaVerification\": \"No\",\n    \"dataVerified\": \"DU 11/2026\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "Sets the Ownership Change verification flags and Data Verified on an existing INEOS customer's Customer Details > Lifestyle Information (CUSTOMER_DATA_VERIFICATION, group INEOS: Ineos-Lifestyle-Updation, recorded 2026-11-27): documentsVerified, trackEmiratesIdVerification, trackMulkiyaVerification (Yes / No; true/false and y/n taken) and dataVerified (DU, DV or CRR and the month, e.g. DU 11/2026). Customer Details is amended, Lifestyle Information opened and every sent field typed there, then saved (Exceptions OK). Required: customerId and at least one field. Optional: customerName, checked against the card (send it as the card spells it, without the title). The result carries <field>Set (after) for each sent field and saveWarning."
+      },
+      "response": []
+    },
+    {
+      "name": "INEOS Showroom Appointment",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"BOOK_SHOWROOM_APPOINTMENT\",\n    \"createdBy\": \"genesys\",\n    \"callbackUrl\": \"{{callbackUrl}}\",\n    \"details\": {\n      \"enquiryId\": \"2658\",\n      \"group\": \"INEOS\",\n      \"manufacturer\": \"INEOS\",\n      \"branch\": \"10 - Ineos - SZR\",\n      \"salesExecutiveId\": \"kunnath\",\n      \"requestedAt\": \"2026-12-01T12:00\"\n    }\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "A showroom appointment on an INEOS enquiry (BOOK_SHOWROOM_APPOINTMENT_INEOS): Create task > Appointment, Followup ID = salesExecutiveId (required for INEOS, no roster yet), Due Date/Time from requestedAt (Dubai local, inside working hours). If the enquiry has open tasks Autoline shows Alert to Outstanding Tasks; the flow presses Cancel so none is closed. The result carries enquiryId, appointmentDate, appointmentTime."
+      },
+      "response": []
+    },
+    {
+      "name": "INEOS Complaint",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"CREATE_COMPLAINT\",\n    \"createdBy\": \"genesys\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"customerId\": \"29551\",\n        \"customerName\": \"Abdullah\",\n        \"branch\": \"10\",\n        \"department\": \"Parts\",\n        \"source\": \"Survey\",\n        \"complaintPriority\": \"Medium\",\n        \"complaintGroup\": \"Complaint General\",\n        \"category\": \"Attitude & Customer approach\",\n        \"complaint\": \"Customer unhappy with the parts counter response\",\n        \"externalReference\": \"ext1214\",\n        \"dateReceived\": \"2026-11-28\",\n        \"registrationNumber\": \"\",\n        \"salesExecutiveId\": \"kunnath\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "A complaint for an existing INEOS customer (CREATE_COMPLAINT, group INEOS), raised in the Complaint Manager from the Inbound Manual Call. The same request as BMW and Geely, with INEOS's lists.\n\ncustomerId is the customer number; customerName is the name on the customer card without the title and picks the card when the number finds several. titleCode (optional) is set only when the customer has no title and Autoline asks for one.\n\nbranch: the caption or just its code (10, 25, 40, 80, 99), e.g. \"10 - Ineos - SZR\" or \"10\".\n\ndepartment: Accounts, Business Development Centre, Parts, Rentals, Sales, Service.\n\nsource: Customer Email, Google Review, Inbound Call, Internal, Social Media, Survey, WhatsApp.\n\ncomplaintPriority: High, Medium or Low.\n\ncomplaintGroup: Accounts Department, Call Centre, Complaint General, Logistics, Parts Complaint, Sales Complaint, Suggestion, Workshop Complaint.\n\ncategory: one of the chosen complaintGroup's categories (the dropdown is filtered by Group), e.g. Fuel Consumption, Warranty Claim or Wrong diagnosis under Workshop Complaint, Parts Delay under Parts Complaint, Followup under Sales Complaint; case and spacing are ignored. complaint is the text; salesExecutiveId (optional) is the Autoline user id of the sales executive the complaint is allocated to; left out, it stays with the logged-in user. externalReference (optional) goes into the External Reference box; Autoline keeps it unique, so a repeat fails the case with externalReferenceError. dateReceived (optional, yyyy-MM-dd) goes into Date Received; left out, it stays blank. On the UAT a Sendmail Error follows the save and is answered.\n\nA value off these lists is refused with 400 before any task is queued. The case status result carries complaintId, customerId, customerName, complaint, allocatedTo (the name Autoline shows), salesExecutiveId, branchSelected, departmentSelected, sourceSelected, prioritySelected, groupSelected, categorySelected, externalReference and dateReceived when sent."
+      },
+      "response": []
+    },
+    {
+      "name": "INEOS Link New Vehicle To Customer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"caseType\": \"LINK_NEW_VEHICLE_TO_CUSTOMER\",\n  \"createdBy\": \"genesys\",\n  \"callbackUrl\": \"http://localhost:9999/hook\",\n  \"details\": {\n    \"group\": \"INEOS\",\n    \"branchCode\": \"10\",\n    \"customerId\": \"29402\",\n    \"customerName\": \"Marwan Abdulla\",\n    \"registrationNumber\": \"DXB6545\",\n    \"manufacturer\": \"INEOS\",\n    \"model\": \"G09D\",\n    \"variant\": \"G09DA\",\n    \"description\": \"Base Edition\",\n    \"odometerType\": \"Kilometres\",\n    \"odometer\": \"10000\",\n    \"vin\": \"SARGRENA9SS00443434\",\n    \"engineNumber\": \"B57D30-23423\",\n    \"fuelType\": \"Petrol\",\n    \"registrationDate\": \"2024-01-12\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "A vehicle Autoline does not have yet, created on the INEOS login (LINK_NEW_VEHICLE_TO_CUSTOMER, group INEOS) under branchCode (10, 25, 40, 80, 99) and linked to the customer as sales, aftersales and driver owner. Codes in capitals; fuelType from the INEOS list (2-Star, Bi Fuel Gas, Bi Fuel Petrol, Diesel, Diesel/Electric Hybrid, Electric, Fuel cell, Gas, Hybrid, Leaded Petrol, LPG, Mixed, Other, Petrol, Unleaded Petrol). Returns the new vehicle number and every field read back. Use a registration and VIN Autoline does not have yet: DXBE71125 / SARGRENA9SS711025 became vehicle 716 on 45401 on 2026-11-10."
+      },
+      "response": []
+    },
+    {
+      "name": "INEOS Service Follow-up",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('accepted', function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) { const b = pm.response.json(); pm.collectionVariables.set('taskId', b.taskId); console.log('task', b.taskId, b.status); }",
+              "else { console.log('refused:', pm.response.text()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"caseType\": \"CREATE_SERVICE_FOLLOW_UP\",\n  \"createdBy\": \"genesys\",\n  \"callbackUrl\": \"http://localhost:9999/hook\",\n  \"details\": {\n    \"group\": \"INEOS\",\n    \"customerId\": \"1154\",\n    \"customerName\": \"Salem masood\",\n    \"salesExecutiveId\": \"kunnath\",\n    \"dueDate\": \"2026-12-01\",\n    \"dueTime\": \"12:00\",\n    \"branchCode\": \"25\",\n    \"notes\": \"Customer requesting service follow up\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        },
+        "description": "A service follow-up on an existing INEOS customer (CREATE_SERVICE_FOLLOW_UP, group INEOS): Inbound Manual Call, the INBOUNDSERVICE. script, Service follow up: Followup ID = salesExecutiveId, due date/time, branch code (410 for branch 10), the Inbound service follow-up event (branch, user, Who prompted CUSTOMER, notes), the same notes as call notes, Finish."
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Link Vehicle to Existing Customer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"caseType\": \"LINK_VEHICLE_TO_CUSTOMER\",\n    \"createdBy\": \"genesys\",\n    \"callbackUrl\": \"http://localhost:9999/hook\",\n    \"details\": {\n        \"group\": \"INEOS\",\n        \"vin\": \"SC6GM1BA0PF008672\",\n        \"registrationNumber\": \"316493\",\n        \"customerId\": \"29402\",\n        \"customerName\": \"Marwan Abdulla\"\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Ineos Link Vehicle to New Customer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"caseType\": \"LINK_VEHICLE_TO_CUSTOMER\",\n  \"createdBy\": \"genesys\",\n  \"callbackUrl\": \"http://localhost:9999/hook\",\n  \"details\": {\n    \"group\": \"INEOS\",\n    \"vin\": \"SC6GM1BA0PF008672\",\n    \"registrationNumber\": \"316493\",\n    \"branchCode\": \"10\",\n    \"titleCode\": \"Mr.\",\n    \"firstName\": \"Aayush\",\n    \"surname\": \"Qureshi\",\n    \"mobile\": \"0516353526\",\n    \"email\": \"ayush131@qu.com\",\n    \"area\": \"Al Mamzar\",\n    \"city\": \"Dubai\",\n    \"country\": \"United Arab Emirates\",\n    \"source\": \"EM\",\n    \"dateOfBirth\": \"1990-05-12\",\n    \"demographicCode\": \"Asia\",\n    \"nationality\": \"India\",\n    \"personalId\": \"784200082364832\",\n    \"idCardNumber\": \"1234234432456789\",\n    \"idExpiryDate\": \"2030-01-31\",\n    \"idIssuingAuthority\": \"Dubai\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Service request notes",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"caseType\": \"CREATE_SERVICE_REQUEST_NOTES\",\n  \"createdBy\": \"genesys\",\n   \"callbackUrl\": \"http://localhost:9999/hook\",\n  \"details\": {\n    \"group\": \"INEOS\",\n    \"customerId\": \"29402\",\n    \"customerName\": \"Marwan Abdulla\",\n    \"eventTypes\": [\"IPE\",\"ES3\"],\n    \"branchCode\": \"10\",\n    \"salesExecutiveId\": \"kunnath\",\n    \"whoPrompted\": \"CALLCENT\",\n    \"notes\": \"Customer requesting for parts inquiry\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/intake/cases",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "intake",
+            "cases"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "description": "Backend address; https://ccaas.agmcgroup.ae once INEOS is deployed there"
+    },
+    {
+      "key": "apiKey",
+      "value": "dev-key",
+      "description": "Value of RPA_INTAKE_API_KEY on the backend"
+    },
+    {
+      "key": "callbackUrl",
+      "value": "",
+      "description": "Where the outcome is POSTed; blank to poll instead"
+    },
+    {
+      "key": "createdBy",
+      "value": "genesys",
+      "description": "Name of the sending system"
+    },
+    {
+      "key": "salesExecutiveId",
+      "value": "kunnath",
+      "description": "INEOS Autoline user id of the sales executive (no roster pick for INEOS yet)"
+    },
+    {
+      "key": "taskId",
+      "value": "",
+      "description": "Set by the requests' test scripts"
+    },
+    {
+      "key": "enquiryId",
+      "value": "2628",
+      "description": "INEOS enquiry number"
+    }
+  ]
+}

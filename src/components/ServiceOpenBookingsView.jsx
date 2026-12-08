@@ -5,7 +5,7 @@ import {
   apiFetch, 
   getServiceAppointments, 
   deleteServiceAppointment, 
-  createSalesFollowUpCase,
+  createServiceFollowUpCase,
   createServiceBooking,
   getServiceLocations,
   getServiceRecommendedServices,
@@ -213,7 +213,7 @@ export default function ServiceOpenBookingsView() {
     };
 
     try {
-      const res = await createSalesFollowUpCase(payload);
+      const res = await createServiceFollowUpCase(payload);
       if (res && (res.ok || res.taskId)) {
         // Show simple processing indicator, no success popup
         setFollowUpFeedback({ status: 'Processing' });

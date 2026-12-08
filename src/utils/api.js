@@ -690,6 +690,50 @@ export async function createComplaintCase(details, options = {}) {
 }
 
 /**
+ * Submits a Customer Complaint via Keyloop RPA Intake (caseType: 'CREATE_COMPLAINT')
+ * POST /api/intake/cases
+ * @param {object} details - { group, customerId, customerName, branch, department, source, complaintPriority, complaintGroup, category, complaint, externalReference, dateReceived, registrationNumber, salesExecutiveId }
+ * @param {object} options - Optional parameters (createdBy, callbackUrl, onProgress)
+ */
+export async function createComplaintRpaCase(details, options = {}) {
+  const payloadDetails = {
+    group: details.group || details.company || "BMW",
+    customerId: String(details.customerId || "").trim(),
+    customerName: String(details.customerName || "").trim(),
+    branch: String(details.branch || "10").trim(),
+    department: details.department || "Service",
+    source: details.source || "Customer Call",
+    complaintPriority: details.complaintPriority || details.priority || "Medium",
+    complaintGroup: details.complaintGroup || "Complaint General",
+    category: details.category || "Attitude & Customer approach",
+    complaint: String(details.complaint || details.description || "").trim(),
+    externalReference: String(details.externalReference || details.externalRef || "").trim(),
+    dateReceived: details.dateReceived || new Date().toISOString().split("T")[0],
+    registrationNumber: String(details.registrationNumber || "").trim(),
+    salesExecutiveId: details.salesExecutiveId || "pattepu",
+  };
+  return await executeRpaCase("CREATE_COMPLAINT", payloadDetails, {
+    callbackUrl: options.callbackUrl || DEFAULT_RPA_CALLBACK_URL,
+    createdBy: options.createdBy || "genesys",
+    ...options,
+  });
+}
+
+/**
+ * Converts a Prospect directly to a Customer via Keyloop RPA Intake (caseType: 'CONVERT_PROSPECT_TO_CUSTOMER')
+ * POST /api/intake/cases
+ * @param {object} details - { group, prospectId, customerName, branch, titleCode, area, city, country, personalId, dob, dataVerified }
+ * @param {object} options - Optional parameters (createdBy, callbackUrl, onProgress)
+ */
+export async function convertProspectToCustomer(details, options = {}) {
+  return await executeRpaCase("CONVERT_PROSPECT_TO_CUSTOMER", details, {
+    callbackUrl: options.callbackUrl || DEFAULT_RPA_CALLBACK_URL,
+    createdBy: options.createdBy || "genesys",
+    ...options,
+  });
+}
+
+/**
  * Links / Transfers vehicle ownership to a customer (existing or new)
  * Case Type: 'LINK_VEHICLE_TO_CUSTOMER' via POST /api/intake/cases
  * @param {object} details - Case payload details matching CCaaS intake schema
@@ -913,6 +957,35 @@ export async function createSalesFollowUpCase(details, options = {}) {
   };
 }
 
+/**
+ * Creates a Service Follow-Up Case via Keyloop RPA Intake (caseType: 'CREATE_SERVICE_FOLLOW_UP')
+ * POST /api/intake/cases
+ * @param {object} details - { group, customerId, customerName, salesExecutiveId, followupId, dueDate, dueTime, branchCode, notes }
+ * @param {object} options - Optional parameters (createdBy, callbackUrl, onProgress)
+ */
+export async function createServiceFollowUpCase(details, options = {}) {
+  const salesExecutiveId =
+    String(details.salesExecutiveId || details.followupId || "").trim() ||
+    "pattepu";
+
+  const payloadDetails = {
+    group: details.group || "BMW",
+    customerId: String(details.customerId || "").trim(),
+    customerName: String(details.customerName || "").trim(),
+    salesExecutiveId,
+    dueDate: details.dueDate || new Date().toISOString().split("T")[0],
+    dueTime: details.dueTime || "11:00",
+    branchCode: String(details.branchCode || "10").trim(),
+    notes: String(details.notes || "").trim() || "Customer requesting service follow up",
+  };
+
+  return await executeRpaCase("CREATE_SERVICE_FOLLOW_UP", payloadDetails, {
+    callbackUrl: options.callbackUrl || DEFAULT_RPA_CALLBACK_URL,
+    createdBy: options.createdBy || "genesys",
+    ...options,
+  });
+}
+
 export const SERVICE_REQUEST_NOTES_API_KEY =
   "appuaaf5f0f304ff2ec2r63e5055c484fd739325cfb0cd3c3456ce8b55357e5b";
 
@@ -1002,6 +1075,7 @@ export async function createDirectServiceRequestNotes(details, options = {}) {
 export async function createServiceRequestNotes(details, options = {}) {
   const payloadDetails = {
     ...details,
+    whoPrompted: details?.whoPrompted || "CALLCENT",
     salesExecutiveId: details?.salesExecutiveId || null,
   };
   return await executeRpaCase("CREATE_SERVICE_REQUEST_NOTES", payloadDetails, {

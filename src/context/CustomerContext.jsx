@@ -17,7 +17,7 @@ export const DEMO_TRADE_IN = [];
 export const DEMO_RISK_OVERVIEW = null;
 export const DEMO_VERIFICATION = null;
 
-export const KNOWN_GROUPS = ['BMW', 'MINI', 'GEELY', 'ROLLS-ROYCE', 'AUDI'];
+export const KNOWN_GROUPS = ['BMW', 'MINI', 'GEELY', 'INEOS', 'ROLLS-ROYCE', 'AUDI'];
 
 export const isConsentTrue = (val) => {
   if (val === true || val === 1) return true;
@@ -1636,7 +1636,7 @@ export function CustomerProvider({ children }) {
     const grp = details.group || currentGroup || "BMW";
     const caseDetails = {
       group: grp,
-      branch: details.branch || (grp.toUpperCase().includes('GEELY') ? "10 - Geely Group - SZR" : "10 - Sheikh Zayed Rd"),
+      branch: details.branch || (grp.toUpperCase().includes('INEOS') ? "10 - Ineos - SZR" : grp.toUpperCase().includes('GEELY') ? "10 - Geely Group - SZR" : "10 - Sheikh Zayed Rd"),
       titleCode: details.titleCode || "Mr.",
       firstName: details.firstName || "",
       surname: details.surname || "",
@@ -1810,7 +1810,7 @@ export function CustomerProvider({ children }) {
 
     const caseDetails = {
       group: grp,
-      branch: details.branch || customer.preferredBranch || (grp.toUpperCase().includes('GEELY') ? "10 - Geely Group - SZR" : "10 - Sheikh Zayed Rd"),
+      branch: details.branch || customer.preferredBranch || (grp.toUpperCase().includes('INEOS') ? "10 - Ineos - SZR" : grp.toUpperCase().includes('GEELY') ? "10 - Geely Group - SZR" : "10 - Sheikh Zayed Rd"),
       titleCode: details.titleCode || customer.salutation || "Mr.",
       firstName: details.firstName !== undefined ? details.firstName : (customer.firstName || ""),
       surname: details.surname !== undefined ? details.surname : (customer.surname || ""),

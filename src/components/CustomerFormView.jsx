@@ -28,7 +28,7 @@ import {
 } from 'react-icons/fa';
 import AddNewVehicleModal from './AddNewVehicleModal';
 
-const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY'];
+const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY', 'INEOS'];
 const TITLE_OPTIONS = ['Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Eng.', 'Sheikh', 'Sheikha'];
 const CITY_OPTIONS = [
   'Dubai',
@@ -420,7 +420,7 @@ export default function CustomerFormView({ mode = 'create', onClose }) {
       city: formData.city?.trim() || 'Dubai',
       country: formData.country?.trim() || 'United Arab Emirates',
       group: formData.group || currentGroup || 'BMW',
-      branch: formData.branch || (formData.group?.toUpperCase().includes('GEELY') ? '10 - Geely Group - SZR' : '10 - Sheikh Zayed Rd'),
+      branch: formData.branch || (formData.group?.toUpperCase().includes('INEOS') ? '10 - Ineos - SZR' : formData.group?.toUpperCase().includes('GEELY') ? '10 - Geely Group - SZR' : '10 - Sheikh Zayed Rd'),
       source: formData.source || 'CRM Inbound',
       mobile: activeMobile,
       email: activeEmail,

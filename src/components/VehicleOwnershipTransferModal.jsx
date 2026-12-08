@@ -22,7 +22,7 @@ import {
   FaShieldAlt
 } from 'react-icons/fa';
 
-const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY'];
+const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY', 'INEOS'];
 const TITLE_OPTIONS = ['Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Eng.', 'Sheikh', 'Sheikha'];
 const CITY_OPTIONS = [
   'Dubai',

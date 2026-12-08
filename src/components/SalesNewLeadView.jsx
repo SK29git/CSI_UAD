@@ -4,6 +4,7 @@ import {
   apiFetch,
   submitLeadIntake,
   executeRpaCase,
+  convertProspectToCustomer,
   createComplaintCase,
   getRpaCaseStatus,
   fetchEnquiryDetails,
@@ -1213,6 +1214,61 @@ export default function SalesNewLeadView({
     }
   };
 
+  const [convertingProspect, setConvertingProspect] = useState(false);
+
+  const handleConvertProspectToCustomer = async () => {
+    const prospectId =
+      customer?.prospectNumber ||
+      (customer?.isProspect ? customer?.customerNumber || customer?.id : null);
+    if (!prospectId) return;
+
+    setConvertingProspect(true);
+    setLeadResponseToast(null);
+    const dynamicGroup = group || customer?.keyloopGroup || "BMW";
+    const fullName =
+      `${firstname} ${surname}`.trim() ||
+      customer?.fullName ||
+      "Prospect Customer";
+
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const yyyy = now.getFullYear();
+
+    const payload = {
+      group: dynamicGroup,
+      prospectId: String(prospectId),
+      customerName: fullName,
+      branch: String(branch || "10").split(" - ")[0].trim(),
+      titleCode: (title || customer?.salutation || "Mr.").replace(/\.$/, ""),
+      area: customer?.location?.area || "Dubai",
+      city: customer?.location?.city || "Dubai",
+      country: customer?.nationality || "United Arab Emirates",
+      personalId: customer?.personalId || "",
+      dob: customer?.dateOfBirth || customer?.dob || "",
+      dataVerified: customer?.dataVerified || `DV ${mm}/${yyyy}`,
+    };
+
+    try {
+      const result = await convertProspectToCustomer(payload, {
+        createdBy: "genesys",
+      });
+      setLeadResponseToast({
+        isError: false,
+        message: "Prospect converted to Customer successfully via Keyloop RPA!",
+        taskId: result?.taskId || null,
+        status: result?.status || "QUEUED",
+        enquiryId: result?.result?.customerId || prospectId,
+      });
+    } catch (err) {
+      setLeadResponseToast({
+        isError: true,
+        message: err?.message || "Failed to convert prospect to customer.",
+      });
+    } finally {
+      setConvertingProspect(false);
+    }
+  };
+
   const handleSubmitEnquiry = (e) => {
     if (hasCustomer) {
       return handleSaveExistingCustomerEnquiry(e);
@@ -1807,6 +1863,28 @@ export default function SalesNewLeadView({
                   </div>
                 </div>
               </div>
+
+              {(customer?.isProspect || customer?.prospectNumber) && (
+                <button
+                  type="button"
+                  onClick={handleConvertProspectToCustomer}
+                  disabled={convertingProspect || submittingLead}
+                  className="h-9 px-4 font-bold text-xs rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98] disabled:opacity-50 shrink-0 text-white bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20"
+                  title="Convert this Prospect directly to a Keyloop Customer (CONVERT_PROSPECT_TO_CUSTOMER)"
+                >
+                  {convertingProspect ? (
+                    <>
+                      <FaSpinner className="animate-spin text-xs" />
+                      <span>Converting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaUserCheck className="text-xs" />
+                      <span>Convert to Customer</span>
+                    </>
+                  )}
+                </button>
+              )}
 
               {/* Form Submit Button */}
               <button
