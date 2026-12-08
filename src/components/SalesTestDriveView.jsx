@@ -197,7 +197,7 @@ export default function SalesTestDriveView() {
           bookings = custRes.data;
         }
       } else if (enqToQuery) {
-        const enqUrl = `/api/v1/test-drives/${encodeURIComponent(queryGroup)}/enquiry/${encodeURIComponent(enqToQuery)}`;
+        const enqUrl = `/api/v1/test-drives?group=${encodeURIComponent(queryGroup)}&enquiryNumber=${encodeURIComponent(enqToQuery)}`;
         const enqRes = await apiFetch(enqUrl);
         if (enqRes && enqRes.ok && Array.isArray(enqRes.data)) {
           bookings = enqRes.data;
@@ -232,9 +232,10 @@ export default function SalesTestDriveView() {
     setActiveDetailType(type);
 
     try {
+      const queryGroup = normalizeGroupForQuery(group);
       const url = type === 'confirmation'
-        ? `/api/v1/test-drives/${encodeURIComponent(group)}/${encodeURIComponent(bookingNo)}/confirmation`
-        : `/api/v1/test-drives/${encodeURIComponent(group)}/${encodeURIComponent(bookingNo)}`;
+        ? `/api/v1/test-drives/${encodeURIComponent(queryGroup)}/${encodeURIComponent(bookingNo)}/confirmation`
+        : `/api/v1/test-drives/${encodeURIComponent(queryGroup)}/${encodeURIComponent(bookingNo)}`;
       
       const res = await apiFetch(url);
       if (res && res.ok && res.data) {
