@@ -82,6 +82,7 @@ export default function SalesTestDriveView() {
   const [rescheduleBranch, setRescheduleBranch] = useState("");
   const [rescheduleEnquiryId, setRescheduleEnquiryId] = useState("");
   const [rescheduleModel, setRescheduleModel] = useState("");
+  const [rescheduleConfirmed, setRescheduleConfirmed] = useState(false);
 
   // Cancel Form Fields (RPA: CANCEL_DEMO_VEHICLE)
   const [cancelReason, setCancelReason] = useState("Customer requested cancellation");
@@ -98,6 +99,7 @@ export default function SalesTestDriveView() {
   const [bookManufacturer, setBookManufacturer] = useState("");
   const [bookModel, setBookModel] = useState("");
   const [bookVehicleId, setBookVehicleId] = useState("");
+  const [bookConfirmed, setBookConfirmed] = useState(false);
 
   // Reschedule Duration
   const [rescheduleDuration, setRescheduleDuration] = useState("30");
@@ -328,6 +330,7 @@ export default function SalesTestDriveView() {
     setRescheduleModel(booking.vehicle?.model || booking.model || '');
     setActionProgressStatus(null);
     setActionToast(null);
+    setRescheduleConfirmed(false);
     setRescheduleModalOpen(true);
   };
 
@@ -347,33 +350,55 @@ export default function SalesTestDriveView() {
     setActionProgressStatus('QUEUED');
     setActionToast(null);
 
-    const startAt = `${rescheduleDate}T${rescheduleStartTime}:00`;
-    const endAt = `${rescheduleDate}T${rescheduleEndTime}:00`;
     const dynamicGroup = group || customer?.keyloopGroup || 'BMW';
+    const isIneosGroup = String(dynamicGroup).toUpperCase() === 'INEOS';
+    const startAt = isIneosGroup ? `${rescheduleDate}T${rescheduleStartTime}` : `${rescheduleDate}T${rescheduleStartTime}:00`;
+    const endAt = isIneosGroup ? `${rescheduleDate}T${rescheduleEndTime}` : `${rescheduleDate}T${rescheduleEndTime}:00`;
 
-    const payload = {
-      enquiryId: rescheduleEnquiryId.trim(),
-      group: dynamicGroup,
-      startAt,
-      endAt,
-      branch: rescheduleBranch,
-      vehicleId: "",
-      manufacturer: dynamicGroup,
-      model: rescheduleModel || ""
-    };
+    const resolved = await resolveEnquirySalesExec(rescheduleEnquiryId);
+    const bookedSalesExec = String(
+      activeBookingForAction?.salesExecutiveId ||
+      activeBookingForAction?.advisor?.code ||
+      resolved.salesExecutiveId ||
+      "pattepu"
+    ).trim();
+    const bookedProductGenius = String(
+      activeBookingForAction?.productGenius ||
+      activeBookingForAction?.genius ||
+      "kunnath"
+    ).trim();
+
+    const payload = isIneosGroup
+      ? {
+          group: "INEOS",
+          enquiryId: resolved.enquiryId,
+          branch: rescheduleBranch,
+          startAt,
+          endAt,
+          salesExecutiveId: bookedSalesExec,
+          productGenius: bookedProductGenius,
+        }
+      : {
+          enquiryId: resolved.enquiryId,
+          group: dynamicGroup,
+          startAt,
+          endAt,
+          branch: rescheduleBranch,
+          vehicleId: "",
+          manufacturer: dynamicGroup,
+          model: rescheduleModel || "",
+          salesExecutiveId: bookedSalesExec,
+        };
 
     try {
-      const result = await executeRpaCase("RESCHEDULE_DEMO_VEHICLE", payload, {
+      await executeRpaCase("RESCHEDULE_DEMO_VEHICLE", payload, {
         createdBy: "genesys",
         callbackUrl: "http://localhost:9999/hook",
         onProgress: (status) => setActionProgressStatus(status)
       });
 
-      setActionToast({
-        isError: false,
-        message: `Test drive successfully rescheduled for ${rescheduleDate} at ${rescheduleStartTime}!`,
-        taskId: result?.taskId
-      });
+      setActionToast(null);
+      setRescheduleConfirmed(true);
 
       // Update local test drive booking row
       const targetId = String(activeBookingForAction?.bookingId || activeBookingForAction?.bookingNumber || activeBookingForAction?.id);
@@ -384,6 +409,8 @@ export default function SalesTestDriveView() {
             ...item,
             date: rescheduleDate,
             time: rescheduleStartTime,
+            salesExecutiveId: bookedSalesExec,
+            productGenius: bookedProductGenius,
             slot: {
               ...(item.slot || {}),
               startDate: rescheduleDate,
@@ -397,8 +424,9 @@ export default function SalesTestDriveView() {
 
       setTimeout(() => {
         setRescheduleModalOpen(false);
+        setRescheduleConfirmed(false);
         fetchTestDrives();
-      }, 1500);
+      }, 1000);
     } catch (err) {
       console.error("Reschedule RPA error:", err);
       setActionToast({
@@ -521,6 +549,7 @@ export default function SalesTestDriveView() {
 
     setActionProgressStatus(null);
     setActionToast(null);
+    setBookConfirmed(false);
     setBookModalOpen(true);
   };
 
@@ -640,6 +669,8 @@ export default function SalesTestDriveView() {
         time: `${bookStartTime} - ${bookEndTime}`,
         status: 'CONFIRMED',
         branch: bookBranch,
+        salesExecutiveId: resolved.salesExecutiveId,
+        ...(isIneosGroup ? { productGenius: "kunnath" } : {}),
         vehicle: {
           manufacturer: bookManufacturer || dynamicGroup,
           model: bookModel || 'Demo Vehicle'
@@ -652,15 +683,13 @@ export default function SalesTestDriveView() {
       };
 
       setTestDrives(prev => [newBooking, ...prev]);
-      setActionToast({
-        isError: false,
-        message: `Demo vehicle booked successfully for ${bookDate} at ${bookStartTime}! (Booking #${bookingId})`,
-        taskId: result?.taskId
-      });
+      setActionToast(null);
+      setBookConfirmed(true);
       setActiveTab('bookings');
       setTimeout(() => {
         setBookModalOpen(false);
-      }, 2000);
+        setBookConfirmed(false);
+      }, 1000);
     } catch (err) {
       console.error("Book Demo RPA error:", err);
       setActionToast({ isError: true, message: err.message || "Failed to book demo vehicle via Keyloop RPA." });
@@ -1541,11 +1570,29 @@ export default function SalesTestDriveView() {
                 </button>
                 <button
                   type="submit"
-                  disabled={actionSubmitting}
-                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-50 text-white font-bold cursor-pointer text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2"
+                  disabled={actionSubmitting || rescheduleConfirmed}
+                  className={`px-5 py-2.5 disabled:opacity-90 text-white font-bold cursor-pointer text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2 ${
+                    rescheduleConfirmed
+                      ? 'bg-emerald-600 hover:bg-emerald-600'
+                      : 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-50'
+                  }`}
                 >
-                  {actionSubmitting ? <FaSpinner className="animate-spin text-xs" /> : <FaCheckCircle className="text-xs" />}
-                  <span>Confirm Reschedule</span>
+                  {actionSubmitting ? (
+                    <>
+                      <FaSpinner className="animate-spin text-xs" />
+                      <span>Confirming...</span>
+                    </>
+                  ) : rescheduleConfirmed ? (
+                    <>
+                      <FaCheckCircle className="text-xs" />
+                      <span>Confirmed</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaCheckCircle className="text-xs" />
+                      <span>Confirm Reschedule</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>
@@ -1949,11 +1996,29 @@ export default function SalesTestDriveView() {
                 </button>
                 <button
                   type="submit"
-                  disabled={actionSubmitting}
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white font-bold cursor-pointer text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2"
+                  disabled={actionSubmitting || bookConfirmed}
+                  className={`px-5 py-2.5 disabled:opacity-90 text-white font-bold cursor-pointer text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2 ${
+                    bookConfirmed
+                      ? 'bg-emerald-600 hover:bg-emerald-600'
+                      : 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50'
+                  }`}
                 >
-                  {actionSubmitting ? <FaSpinner className="animate-spin text-xs" /> : <FaCheckCircle className="text-xs" />}
-                  <span>Confirm Test Drive Booking</span>
+                  {actionSubmitting ? (
+                    <>
+                      <FaSpinner className="animate-spin text-xs" />
+                      <span>Confirming...</span>
+                    </>
+                  ) : bookConfirmed ? (
+                    <>
+                      <FaCheckCircle className="text-xs" />
+                      <span>Confirmed</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaCheckCircle className="text-xs" />
+                      <span>Confirm Test Drive Booking</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>
