@@ -219,7 +219,7 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
     }
   }, [contextGroup]);
 
-  const brandGroups = ["Geely", "BMW", "MINI", "Rolls-Royce"];
+  const brandGroups = ["Geely", "BMW", "MINI", "Rolls-Royce", "INEOS"];
 
   const complaintTemplates = [
     "Car not ready on the promised date",

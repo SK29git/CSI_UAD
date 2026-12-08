@@ -44,6 +44,7 @@ import {
   getModelsForBrand,
   GEELY_BRANCHES,
   BMW_BRANCHES,
+  INEOS_BRANCHES,
   getBranchesForGroup,
 } from "../data/brandModels";
 
@@ -297,10 +298,16 @@ export default function SalesNewLeadView({
   // Determine branch list dynamically based on group / make
   const getBranches = () => {
     const mk = String(make || "").toUpperCase();
+    if (mk === "INEOS") {
+      return INEOS_BRANCHES;
+    }
     if (["GEELY", "GALAXY", "RIDDARA"].includes(mk)) {
       return GEELY_BRANCHES;
     }
     const grp = String(group || customer?.keyloopGroup || "").toUpperCase();
+    if (grp.includes("INEOS")) {
+      return INEOS_BRANCHES;
+    }
     if (grp.includes("GEELY")) {
       return GEELY_BRANCHES;
     }
@@ -378,7 +385,11 @@ export default function SalesNewLeadView({
       } else if (isFullMobileNumber(currentMobile)) {
         setMobile(currentMobile);
       }
-      if (customer?.branchCode) setBranch(customer?.branchCode);
+      if (customer?.branchCode) {
+        const rawBr = String(customer.branchCode).trim();
+        const safeBr = (rawBr === "210" || rawBr === "410") ? "10" : rawBr;
+        setBranch(currentBranches.some((b) => b.code === safeBr) ? safeBr : "10");
+      }
       if (customer?.keyloopGroup) {
         const detectedMake = resolveMake(customer.keyloopGroup);
         setMake(detectedMake);
@@ -810,6 +821,7 @@ export default function SalesNewLeadView({
     setLeadResponseToast(null);
 
     const dynamicGroup = group || customer?.keyloopGroup || "BMW";
+    const formattedMobile = formatMobileForLead(mobile);
     const brObj = currentBranches.find((b) => b.code === branch);
     const branchLabel = brObj
       ? `${brObj.code} - ${brObj.name}`
@@ -824,24 +836,56 @@ export default function SalesNewLeadView({
       customer?.prospectNumber ||
       (customer?.isProspect ? customer?.customerNumber || customer?.id : null);
     if (prospectId) {
-      const rpaPayload = {
-        prospectId: String(prospectId),
-        customerName: fullName,
-        group: dynamicGroup,
-        branch: branchLabel,
-        titleCode: title || customer?.salutation || "Mr.",
-        area: customer?.location?.area || "Dubai",
-        city: customer?.location?.city || "Dubai",
-        country: customer?.nationality || "United Arab Emirates",
-        postcode: "",
-        source: isService ? "CRM Service Booking Lead" : (source || customer?.leadSource || "Inbound"),
-        dob: customer?.dateOfBirth || "",
-        vehicleType: (newused || "new").toLowerCase(),
-        manufacturer: make || "BMW",
-        model: model || "",
-        purchaseType: "",
-        dateRequired: "",
-      };
+      const isIneosGroup = String(dynamicGroup).toUpperCase() === "INEOS";
+      const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+      const nextMonthStr = new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0];
+
+      const rpaPayload = isIneosGroup
+        ? {
+            group: "INEOS",
+            prospectId: String(prospectId),
+            customerName: fullName,
+            branch: branchLabel,
+            titleCode: (title || customer?.salutation || "Mr").replace(/\.$/, ""),
+            area: customer?.location?.area || "Dubai",
+            city: customer?.location?.city || "Dubai",
+            country: customer?.nationality || "United Arab Emirates",
+            sourceOfInformation: customer?.sourceOfInformation || "EMI",
+            dob: customer?.dateOfBirth || customer?.dob || "",
+            personalId:
+              customer?.personalId ||
+              String(Math.floor(1000000000 + Math.random() * 9000000000)),
+            dataVerified: customer?.dataVerified || "DV 11/2026",
+            vehicleType: (newused || "new").toLowerCase(),
+            manufacturer: make || "INEOS",
+            model: model || "Station Wagon",
+            purchaseType: "Private",
+            dateRequired: nextMonthStr,
+            vehicleDescription:
+              notes?.trim() || `${make || "INEOS"} ${model || "Station Wagon"}`.trim(),
+            notes: notes?.trim() || "Customer interested",
+            salesExecutiveId: customer?.salesExecutiveId || "pattepu",
+            dueDate: tomorrowStr,
+            dueTime: "11:00",
+          }
+        : {
+            prospectId: String(prospectId),
+            customerName: fullName,
+            group: dynamicGroup,
+            branch: branchLabel,
+            titleCode: title || customer?.salutation || "Mr.",
+            area: customer?.location?.area || "Dubai",
+            city: customer?.location?.city || "Dubai",
+            country: customer?.nationality || "United Arab Emirates",
+            postcode: "",
+            source: isService ? "CRM Service Booking Lead" : (source || customer?.leadSource || "Inbound"),
+            dob: customer?.dateOfBirth || "",
+            vehicleType: (newused || "new").toLowerCase(),
+            manufacturer: make || "BMW",
+            model: model || "",
+            purchaseType: "",
+            dateRequired: "",
+          };
 
       try {
         const result = await executeRpaCase(
@@ -923,7 +967,6 @@ export default function SalesNewLeadView({
     // Default flow: New Lead Intake submission (for brand-new unassigned web prospects)
     const computedLocation =
       dealershipLocation.trim() || "Sheikh Zayed Road Dubai";
-    const formattedMobile = formatMobileForLead(mobile);
 
     const payload = {
       firstName: firstname.trim(),
@@ -1029,6 +1072,7 @@ export default function SalesNewLeadView({
     setLeadResponseToast(null);
 
     const dynamicGroup = group || customer?.keyloopGroup || "BMW";
+    const formattedMobile = formatMobileForLead(mobile);
     const brObj = currentBranches.find((b) => b.code === branch);
     const branchLabel = brObj
       ? `${brObj.code} - ${brObj.name}`
@@ -1039,15 +1083,37 @@ export default function SalesNewLeadView({
       customer?.name ||
       "Valued Customer";
 
-    const payload = {
-      group: dynamicGroup,
-      customerId: String(custNo),
-      customerName: fullName,
-      branch: branchLabel,
-      vehicleType: (newused || "new").toLowerCase(),
-      manufacturer: make,
-      model: model,
-    };
+    const isIneosGroup = String(dynamicGroup).toUpperCase() === "INEOS";
+    const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split("T")[0];
+    const nextMonthStr = new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0];
+
+    const payload = isIneosGroup
+      ? {
+          group: "INEOS",
+          customerId: String(custNo),
+          customerName: fullName,
+          branch: branchLabel,
+          vehicleType: (newused || "new").toLowerCase(),
+          manufacturer: make || "INEOS",
+          model: model || "Station Wagon",
+          purchaseType: "Private",
+          dateRequired: nextMonthStr,
+          vehicleDescription:
+            notes?.trim() || `${make || "INEOS"} ${model || "Station Wagon"}`.trim(),
+          notes: notes?.trim() || "Customer interested",
+          salesExecutiveId: customer?.salesExecutiveId || "pattepu",
+          dueDate: tomorrowStr,
+          dueTime: "11:00",
+        }
+      : {
+          group: dynamicGroup,
+          customerId: String(custNo),
+          customerName: fullName,
+          branch: branchLabel,
+          vehicleType: (newused || "new").toLowerCase(),
+          manufacturer: make,
+          model: model,
+        };
 
     try {
       const result = await executeRpaCase(
@@ -1123,7 +1189,6 @@ export default function SalesNewLeadView({
       try {
         const computedLocation =
           dealershipLocation.trim() || "Sheikh Zayed Road Dubai";
-        const formattedMobile = formatMobileForLead(mobile);
         const intakeRes = await submitLeadIntake({
           firstName: firstname.trim(),
           lastName: surname.trim(),
@@ -1225,6 +1290,7 @@ export default function SalesNewLeadView({
     setConvertingProspect(true);
     setLeadResponseToast(null);
     const dynamicGroup = group || customer?.keyloopGroup || "BMW";
+    const formattedMobile = formatMobileForLead(mobile);
     const fullName =
       `${firstname} ${surname}`.trim() ||
       customer?.fullName ||

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiFetch, executeRpaCase, updateCustomerCase, sendCustomerSmsMessage } from '../utils/api';
+import { apiFetch, executeRpaCase, updateCustomerCase, convertProspectToCustomer, sendCustomerSmsMessage } from '../utils/api';
 import GlobalToast from '../components/GlobalToast';
 import CustomerVerificationModal from '../components/CustomerVerificationModal';
 import FloatingSmsWidget from '../components/FloatingSmsWidget';
@@ -17,7 +17,14 @@ export const DEMO_TRADE_IN = [];
 export const DEMO_RISK_OVERVIEW = null;
 export const DEMO_VERIFICATION = null;
 
-export const KNOWN_GROUPS = ['BMW', 'MINI', 'GEELY', 'INEOS', 'ROLLS-ROYCE', 'AUDI'];
+export const KNOWN_GROUPS = ['BMW', 'MINI', 'GEELY', 'Ineos', 'ROLLS-ROYCE', 'AUDI'];
+
+export const normalizeGroupForQuery = (g) => {
+  if (!g) return '';
+  const trimmed = String(g).trim();
+  if (trimmed.toUpperCase() === 'INEOS') return 'Ineos';
+  return trimmed;
+};
 
 export const isConsentTrue = (val) => {
   if (val === true || val === 1) return true;
@@ -303,7 +310,7 @@ export const isExistingCustomer = (c) => {
   const custNo = String(c.customerNumber || '').trim();
   if (!custNo || custNo === 'PROSPECT' || custNo === 'null' || custNo === 'undefined') return false;
   if (c.isProspect) return false;
-  if (c.customerType === 'PROSPECT' || c.customerType === 'NEW_CUSTOMER') return false;
+  if (c.customerType === 'NEW_CUSTOMER') return false;
   if (c.isNewRegistration && !custNo) return false;
   return true;
 };
@@ -583,7 +590,7 @@ export function CustomerProvider({ children }) {
 
   const fetchVehiclesByCustomer = async (group, custNo, options = {}) => {
     setVehiclesLoading(true);
-    const g = group || customer?.keyloopGroup || '';
+    const g = normalizeGroupForQuery(group || customer?.keyloopGroup || '');
     const c = custNo || customer?.customerNumber || '';
     if (!g || !c) {
       setVehicles([]);
@@ -659,7 +666,7 @@ export function CustomerProvider({ children }) {
       setVehicleDetails(null);
       return;
     }
-    const g = group || customer?.keyloopGroup || '';
+    const g = normalizeGroupForQuery(group || customer?.keyloopGroup || '');
     if (!g) {
       if (fallbackObj) setVehicleDetails(fallbackObj);
       else setVehicleDetails(null);
@@ -689,7 +696,7 @@ export function CustomerProvider({ children }) {
   };
 
   const fetchCustomerExtraDetails = async (group, custNo) => {
-    const g = group || customer?.keyloopGroup || '';
+    const g = normalizeGroupForQuery(group || customer?.keyloopGroup || '');
     const c = custNo || customer?.customerNumber || '';
     if (!g || !c) return;
 
@@ -779,7 +786,7 @@ export function CustomerProvider({ children }) {
   };
 
   const fetchOpenComplaintsCount = async (group, custNo) => {
-    const g = group || customer?.keyloopGroup || "";
+    const g = normalizeGroupForQuery(group || customer?.keyloopGroup || "");
     const c = custNo || customer?.customerNumber || customer?.id || "";
     if (!g || !c) return;
     try {
@@ -797,8 +804,9 @@ export function CustomerProvider({ children }) {
   const fetchProfileByCustomerNumber = async (group, custNo, prefix = 'complaint_', options = {}, searchItem = null) => {
     setLoading(true);
     setError(null);
+    const queryGroup = normalizeGroupForQuery(group);
     try {
-      const profileUrl = `/api/v1/customers/${group}/${custNo}/profile`;
+      const profileUrl = `/api/v1/customers/${queryGroup}/${custNo}/profile`;
       const res = await apiFetch(profileUrl);
 
       if (res && res.ok && res.data && typeof res.data === 'object') {
@@ -913,7 +921,7 @@ export function CustomerProvider({ children }) {
       }
 
       let allResults = [];
-      const activeGroup = group || currentGroup || '';
+      const activeGroup = normalizeGroupForQuery(group || currentGroup || '');
 
       // 1. Concurrently query Customers and Prospects APIs in parallel
       const customerPromise = (async () => {
@@ -1121,8 +1129,9 @@ export function CustomerProvider({ children }) {
       }
 
       let allResults = [];
-      if (group && group.trim() !== '') {
-        const searchUrl = `/api/v1/customers?group=${encodeURIComponent(group.trim())}&customerNumber=${encodeURIComponent(cleanCustNo)}`;
+      const queryGroup = normalizeGroupForQuery(group);
+      if (queryGroup !== '') {
+        const searchUrl = `/api/v1/customers?group=${encodeURIComponent(queryGroup)}&customerNumber=${encodeURIComponent(cleanCustNo)}`;
         const res = await apiFetch(searchUrl);
         if (res && res.ok && res.data) {
           allResults = Array.isArray(res.data) ? res.data : [res.data];
@@ -1141,20 +1150,20 @@ export function CustomerProvider({ children }) {
       if (allResults.length > 0) {
         setCustomerList(allResults);
         setSelectedIndex(0);
-        const detectedGroup = allResults[0].keyloopGroup || group || '';
+        const detectedGroup = allResults[0].keyloopGroup || queryGroup || '';
         await fetchProfileByCustomerNumber(detectedGroup, allResults[0].customerNumber, prefix, {}, allResults[0]);
         return { ok: true, count: allResults.length, customer: allResults[0], group: detectedGroup, isProspect: false };
       }
       
-      if (group && group.trim() !== '') {
-        const profRes = await fetchProfileByCustomerNumber(group, cleanCustNo, prefix);
+      if (queryGroup !== '') {
+        const profRes = await fetchProfileByCustomerNumber(queryGroup, cleanCustNo, prefix);
         if (profRes && profRes.ok) {
-          return { ok: true, count: 1, customer: profRes.customer, group, isProspect: false };
+          return { ok: true, count: 1, customer: profRes.customer, group: queryGroup, isProspect: false };
         }
       }
 
       // Check /api/v1/prospects?customerNumber={custNo} fallback
-      const activeGroup = group || currentGroup || 'BMW';
+      const activeGroup = normalizeGroupForQuery(group || currentGroup || 'BMW');
       const prosRes = await apiFetch(`/api/v1/prospects?group=${encodeURIComponent(activeGroup)}&customerNumber=${encodeURIComponent(cleanCustNo)}`);
       if (prosRes && prosRes.ok && Array.isArray(prosRes.data) && prosRes.data.length > 0) {
         const normalized = prosRes.data.map(p => normalizeProspectRecord(p, activeGroup, ''));
@@ -1187,7 +1196,7 @@ export function CustomerProvider({ children }) {
 
     try {
       let results = [];
-      const activeGroup = group || currentGroup || '';
+      const activeGroup = normalizeGroupForQuery(group || currentGroup || '');
       if (activeGroup && activeGroup.trim() !== '') {
         const url = `/api/v1/prospects?group=${encodeURIComponent(activeGroup.trim())}&prospectNumber=${encodeURIComponent(cleanNo)}`;
         const res = await apiFetch(url);
@@ -1263,7 +1272,7 @@ export function CustomerProvider({ children }) {
 
     try {
       let allResults = [];
-      const activeGroup = group || currentGroup || customer?.keyloopGroup || '';
+      const activeGroup = normalizeGroupForQuery(group || currentGroup || customer?.keyloopGroup || '');
       
       // 1. Primary Query: Prospects API (/api/v1/prospects?group={group}&email={email})
       let prospectResults = [];
@@ -1417,7 +1426,7 @@ export function CustomerProvider({ children }) {
       return { ok: false, message: 'Please enter a Plate or VIN number' };
     }
 
-    const activeGroup = group || currentGroup || customer?.keyloopGroup || 'BMW';
+    const activeGroup = normalizeGroupForQuery(group || currentGroup || customer?.keyloopGroup || 'BMW');
     const groupsToTry = [activeGroup, ...KNOWN_GROUPS.filter(g => g !== activeGroup)];
 
     // Check if query is likely a VIN (11-17 alphanumeric characters without spaces/hyphens)
@@ -1529,7 +1538,7 @@ export function CustomerProvider({ children }) {
     const q = (query || '').trim();
     if (!q) return { ok: false, message: 'Please enter a search query' };
 
-    const activeGroup = group || currentGroup || customer?.keyloopGroup || '';
+    const activeGroup = normalizeGroupForQuery(group || currentGroup || customer?.keyloopGroup || '');
     let res = null;
 
     // 1. Email check
@@ -1634,37 +1643,58 @@ export function CustomerProvider({ children }) {
     setLoading(true);
     setError(null);
     const grp = details.group || currentGroup || "BMW";
-    const caseDetails = {
-      group: grp,
-      branch: details.branch || (grp.toUpperCase().includes('INEOS') ? "10 - Ineos - SZR" : grp.toUpperCase().includes('GEELY') ? "10 - Geely Group - SZR" : "10 - Sheikh Zayed Rd"),
-      titleCode: details.titleCode || "Mr.",
-      firstName: details.firstName || "",
-      surname: details.surname || "",
-      area: details.area || "Deira",
-      city: details.city || "Dubai",
-      country: details.country || "United Arab Emirates",
-      mobile: details.mobile || "",
-      phone1: details.phone1 || "",
-      phone2: details.phone2 || details.homePhone || "",
-      phone3: details.phone3 || details.workPhone || "",
-      phone4: details.phone4 || "",
-      telephoneNumber1: details.phone1 || "",
-      telephoneNumber2: details.phone2 || details.homePhone || "",
-      telephoneNumber3: details.phone3 || details.workPhone || "",
-      telephoneNumber4: details.phone4 || "",
-      homePhone: details.homePhone || details.phone2 || "",
-      workPhone: details.workPhone || details.phone3 || "",
-      email: details.email || "",
-      homeEmail: details.homeEmail || "",
-      workEmail: details.workEmail || "",
-      otherEmail1: details.otherEmail1 || "",
-      otherEmail2: details.otherEmail2 || "",
-      source: details.source || "CRM Inbound",
-      sourceOfInformation: details.sourceOfInformation || "Walk-in",
-      personalId: details.personalId || "",
-      nationality: details.nationality || "",
-      ...(details.dob ? { dob: details.dob } : {})
-    };
+    const isIneos = String(grp).toUpperCase().includes("INEOS");
+    const branchCodeOnly = details.branch ? String(details.branch).split(" - ")[0].trim() : "10";
+    const caseDetails = isIneos
+      ? {
+          group: "INEOS",
+          branch: branchCodeOnly || "10",
+          titleCode: details.titleCode || "Mr.",
+          firstName: details.firstName || "",
+          surname: details.surname || "",
+          area: details.area || "Dubai",
+          city: details.city || "Dubai",
+          country: details.country || "United Arab Emirates",
+          mobile: details.mobile || "",
+          email: details.email || "",
+          sourceOfInformation: details.sourceOfInformation || "EMI",
+          personalId:
+            String(details.personalId || "").trim() ||
+            String(Math.floor(1000000000 + Math.random() * 9000000000)),
+          dateOfBirth: details.dob || details.dateOfBirth || "",
+          dataVerified: details.dataVerified || "DV 11/2026",
+        }
+      : {
+          group: grp,
+          branch: details.branch || (grp.toUpperCase().includes('GEELY') ? "10 - Geely Group - SZR" : "10 - Sheikh Zayed Rd"),
+          titleCode: details.titleCode || "Mr.",
+          firstName: details.firstName || "",
+          surname: details.surname || "",
+          area: details.area || "Deira",
+          city: details.city || "Dubai",
+          country: details.country || "United Arab Emirates",
+          mobile: details.mobile || "",
+          phone1: details.phone1 || "",
+          phone2: details.phone2 || details.homePhone || "",
+          phone3: details.phone3 || details.workPhone || "",
+          phone4: details.phone4 || "",
+          telephoneNumber1: details.phone1 || "",
+          telephoneNumber2: details.phone2 || details.homePhone || "",
+          telephoneNumber3: details.phone3 || details.workPhone || "",
+          telephoneNumber4: details.phone4 || "",
+          homePhone: details.homePhone || details.phone2 || "",
+          workPhone: details.workPhone || details.phone3 || "",
+          email: details.email || "",
+          homeEmail: details.homeEmail || "",
+          workEmail: details.workEmail || "",
+          otherEmail1: details.otherEmail1 || "",
+          otherEmail2: details.otherEmail2 || "",
+          source: details.source || "CRM Inbound",
+          sourceOfInformation: details.sourceOfInformation || "Walk-in",
+          personalId: details.personalId || "",
+          nationality: details.nationality || "",
+          ...(details.dob ? { dob: details.dob } : {})
+        };
 
     console.log("Submitting RPA CREATE_CUSTOMER payload:", caseDetails);
 
@@ -1840,32 +1870,84 @@ export function CustomerProvider({ children }) {
       ...(details.dob ? { dob: details.dob } : (customer?.dateOfBirth || customer?.dob ? { dob: customer.dateOfBirth || customer.dob } : {}))
     };
 
-    console.log("Submitting RPA CREATE_CUSTOMER on customer edit:", caseDetails);
+    const isIneosProspect =
+      String(grp).toUpperCase() === "INEOS" &&
+      Boolean(customer?.isProspect || customer?.prospectNumber || details?.prospectNumber);
 
     let rpaResult = null;
     let rpaTaskId = null;
+    let effectivePersonalId = caseDetails.personalId || customer.personalId;
 
-    try {
-      const res = await executeRpaCase("CREATE_CUSTOMER", caseDetails, {
-        createdBy: agentId || "genesys",
-        callbackUrl: "http://localhost:9999/hook",
-        onProgress: (status, taskData) => {
-          if (taskData?.taskId) rpaTaskId = taskData.taskId;
-          if (onProgress) onProgress(status, taskData);
+    if (isIneosProspect) {
+      const prospectIdVal = String(
+        details.prospectNumber ||
+        customer.prospectNumber ||
+        customer.leadId ||
+        (customer.customerNumber && customer.customerNumber !== "PROSPECT" ? customer.customerNumber : "") ||
+        ""
+      ).trim();
+
+      const randomPersonalId = String(Math.floor(1000000000 + Math.random() * 9000000000));
+      effectivePersonalId = String(caseDetails.personalId || "").trim() || randomPersonalId;
+
+      const prospectPayload = {
+        group: "INEOS",
+        prospectId: prospectIdVal,
+        customerName: `${caseDetails.firstName || ""} ${caseDetails.surname || ""}`.trim() || customer.fullName || "",
+        branch: branchCodeNum || "10",
+        titleCode: (caseDetails.titleCode || "Mr").replace(/\.$/, ""),
+        area: caseDetails.area || "",
+        city: caseDetails.city || "",
+        country: caseDetails.country || "United Arab Emirates",
+        personalId: effectivePersonalId,
+        dob: caseDetails.dob || customer?.dateOfBirth || customer?.dob || "",
+        dataVerified: "DV 11/2026"
+      };
+
+      console.log("Submitting RPA CONVERT_PROSPECT_TO_CUSTOMER for INEOS prospect:", prospectPayload);
+
+      try {
+        const res = await convertProspectToCustomer(prospectPayload, {
+          createdBy: agentId || "genesys",
+          callbackUrl: "http://localhost:9999/hook",
+          onProgress: (status, taskData) => {
+            if (taskData?.taskId) rpaTaskId = taskData.taskId;
+            if (onProgress) onProgress(status, taskData);
+          }
+        });
+        if (res && res.ok) {
+          rpaResult = res.result;
+          if (res.taskId) rpaTaskId = res.taskId;
         }
-      });
-      if (res && res.ok) {
-        rpaResult = res.result;
-        if (res.taskId) rpaTaskId = res.taskId;
+      } catch (e) {
+        console.warn("RPA CONVERT_PROSPECT_TO_CUSTOMER error (applying local state update):", e);
       }
-    } catch (e) {
-      console.warn("RPA CREATE_CUSTOMER on edit error (applying local state update):", e);
+    } else {
+      console.log("Submitting RPA CREATE_CUSTOMER on customer edit:", caseDetails);
+
+      try {
+        const res = await executeRpaCase("CREATE_CUSTOMER", caseDetails, {
+          createdBy: agentId || "genesys",
+          callbackUrl: "http://localhost:9999/hook",
+          onProgress: (status, taskData) => {
+            if (taskData?.taskId) rpaTaskId = taskData.taskId;
+            if (onProgress) onProgress(status, taskData);
+          }
+        });
+        if (res && res.ok) {
+          rpaResult = res.result;
+          if (res.taskId) rpaTaskId = res.taskId;
+        }
+      } catch (e) {
+        console.warn("RPA CREATE_CUSTOMER on edit error (applying local state update):", e);
+      }
     }
 
     const updatedCustNo = rpaResult?.customerId || rpaResult?.customerNumber || customer.customerNumber;
 
     const updatedProfile = {
       ...customer,
+      isProspect: isIneosProspect ? false : customer.isProspect,
       keyloopGroup: grp,
       customerNumber: updatedCustNo,
       salutation: caseDetails.titleCode,
@@ -1889,7 +1971,7 @@ export function CustomerProvider({ children }) {
       workEmail: caseDetails.workEmail,
       otherEmail1: caseDetails.otherEmail1,
       otherEmail2: caseDetails.otherEmail2,
-      personalId: caseDetails.personalId || customer.personalId,
+      personalId: effectivePersonalId,
       sourceOfInformation: caseDetails.sourceOfInformation,
       nationality: caseDetails.nationality,
       location: {

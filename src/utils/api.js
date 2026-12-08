@@ -258,6 +258,44 @@ export const DEFAULT_RPA_CALLBACK_URL = "http://localhost:9999/hook";
 export async function submitRpaCase(caseType, details, options = {}) {
   const endpoint = "/api/intake/cases";
   const directUrl = `${API_BASE_URL}${endpoint}`;
+  const normalizedDetails = { ...(details || {}) };
+  if (
+    normalizedDetails.group &&
+    String(normalizedDetails.group).trim().toUpperCase() === "INEOS"
+  ) {
+    normalizedDetails.group = "INEOS";
+  }
+
+  const normalizeShortBranch = (val) => {
+    const raw = String(val || "").trim();
+    if (!raw) return raw;
+    const code = raw.split(" - ")[0].trim();
+    if (code === "210" || code === "410") return "10";
+    return code;
+  };
+
+  if (normalizedDetails.group === "INEOS") {
+    if (normalizedDetails.branch !== undefined && normalizedDetails.branch !== "") {
+      normalizedDetails.branch = normalizeShortBranch(normalizedDetails.branch);
+    }
+    if (normalizedDetails.branchCode !== undefined && normalizedDetails.branchCode !== "") {
+      normalizedDetails.branchCode = normalizeShortBranch(normalizedDetails.branchCode);
+    }
+  } else {
+    if (normalizedDetails.branch !== undefined && normalizedDetails.branch !== "") {
+      const code = String(normalizedDetails.branch).split(" - ")[0].trim();
+      if (code === "210" || code === "410") {
+        normalizedDetails.branch = "10";
+      }
+    }
+    if (normalizedDetails.branchCode !== undefined && normalizedDetails.branchCode !== "") {
+      const code = String(normalizedDetails.branchCode).split(" - ")[0].trim();
+      if (code === "210" || code === "410") {
+        normalizedDetails.branchCode = "10";
+      }
+    }
+  }
+
   const payload = {
     caseType,
     callbackUrl:
@@ -265,7 +303,7 @@ export async function submitRpaCase(caseType, details, options = {}) {
         ? options.callbackUrl
         : DEFAULT_RPA_CALLBACK_URL,
     createdBy: options.createdBy || "genesys",
-    details: details || {},
+    details: normalizedDetails,
   };
 
   const send = async (url) => {
@@ -754,7 +792,14 @@ export async function linkVehicleToCustomer(details, options = {}) {
  * @param {object} options - Optional parameters (createdBy, callbackUrl)
  */
 export async function submitCustomerDataVerification(details, options = {}) {
-  return await submitRpaCase("CUSTOMER_DATA_VERIFICATION", details, {
+  const isIneos =
+    details?.group &&
+    String(details.group).trim().toUpperCase() === "INEOS";
+  const payloadDetails = {
+    ...(details || {}),
+    ...(isIneos && !details?.dataVerified ? { dataVerified: "DU 11/2026" } : {}),
+  };
+  return await submitRpaCase("CUSTOMER_DATA_VERIFICATION", payloadDetails, {
     callbackUrl: options.callbackUrl || DEFAULT_RPA_CALLBACK_URL,
     createdBy: options.createdBy || "genesys",
     ...options,
@@ -1094,9 +1139,25 @@ export async function createServiceRequestNotes(details, options = {}) {
 export async function createSalesTaskCase(details, options = {}) {
   const endpoint = "/api/intake/cases";
   const directUrl = `${API_BASE_URL}${endpoint}`;
+  const normalizedDetails = { ...(details || {}) };
+  if (
+    normalizedDetails.group &&
+    String(normalizedDetails.group).trim().toUpperCase() === "INEOS"
+  ) {
+    normalizedDetails.group = "INEOS";
+  }
+  if (normalizedDetails.branchCode !== undefined && normalizedDetails.branchCode !== "") {
+    const code = String(normalizedDetails.branchCode).split(" - ")[0].trim();
+    normalizedDetails.branchCode = code === "210" || code === "410" ? "10" : code;
+  }
   const payload = {
     caseType: "CREATE_SALES_TASK",
-    details: details || {},
+    callbackUrl:
+      options.callbackUrl !== undefined
+        ? options.callbackUrl
+        : DEFAULT_RPA_CALLBACK_URL,
+    createdBy: options.createdBy || "genesys",
+    details: normalizedDetails,
   };
 
   const send = async (url) => {

@@ -218,24 +218,48 @@ For any Clarification, please call me on EXT: 4447.`;
       const activeVehicleType = hasCustomerVehicle ? 'used' : (formData.vehicleType || 'new');
       const activeDueDate = typeof formData.dueDate === 'function' ? formData.dueDate() : formData.dueDate;
 
-      const payloadDetails = {
-        group: formData.group,
-        customerId: String(formData.customerId).trim(),
-        customerName: String(formData.customerName).trim(),
-        callScript: 'TELE-SALESSCRIPT',
-        vehicleType: String(activeVehicleType).trim(),
-        manufacturer: String(activeMake).trim(),
-        model: String(activeModel).trim(),
-        branchCode: String(customerBranchCode).trim(),
-        eventType: 'Z0000001', // Hardcoded as instructed
-        whoPrompted: String(formData.whoPrompted || 'SB').trim(),
-        notes: String(formData.notes || '').trim(),
-        dueDate: activeDueDate,
-        dueTime: String(formData.dueTime).trim()
-      };
+      const isIneosGroup = String(formData.group || '').toUpperCase() === 'INEOS';
+      const nextMonthStr = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
 
-      // Only pass salesExecutiveId if we have it from customer profile
-      if (hasSalesExecutive && rawSalesExecutive) {
+      const payloadDetails = isIneosGroup
+        ? {
+            group: 'INEOS',
+            customerId: String(formData.customerId).trim(),
+            customerName: String(formData.customerName).trim(),
+            callScript: 'CRMOUTBOUND',
+            vehicleType: String(activeVehicleType).trim() || 'New',
+            manufacturer: String(activeMake).trim() || 'INEOS',
+            model: String(activeModel).trim() || 'Station Wagon',
+            branchCode: String(customerBranchCode).trim() || '10',
+            purchaseType: 'Private',
+            dateRequired: nextMonthStr,
+            vehicleDescription: `${activeMake || 'INEOS'} ${activeModel || 'Station Wagon'}`.trim(),
+            vehicleNotes: String(formData.notes || 'Customer interested in buying').trim(),
+            eventTypes: ['CINE01', 'CINE02'],
+            whoPrompted: formData.whoPrompted && formData.whoPrompted !== 'SB' ? String(formData.whoPrompted).trim() : 'OUTBOUND',
+            notes: String(formData.notes || '').trim(),
+            salesExecutiveId: String(rawSalesExecutive || 'pattepu').trim(),
+            dueDate: activeDueDate,
+            dueTime: String(formData.dueTime).trim()
+          }
+        : {
+            group: formData.group,
+            customerId: String(formData.customerId).trim(),
+            customerName: String(formData.customerName).trim(),
+            callScript: 'TELE-SALESSCRIPT',
+            vehicleType: String(activeVehicleType).trim(),
+            manufacturer: String(activeMake).trim(),
+            model: String(activeModel).trim(),
+            branchCode: String(customerBranchCode).trim(),
+            eventType: 'Z0000001', // Hardcoded as instructed
+            whoPrompted: String(formData.whoPrompted || 'SB').trim(),
+            notes: String(formData.notes || '').trim(),
+            dueDate: activeDueDate,
+            dueTime: String(formData.dueTime).trim()
+          };
+
+      // Only pass salesExecutiveId if we have it from customer profile (non-INEOS)
+      if (!isIneosGroup && hasSalesExecutive && rawSalesExecutive) {
         payloadDetails.salesExecutiveId = String(rawSalesExecutive).trim();
       }
 

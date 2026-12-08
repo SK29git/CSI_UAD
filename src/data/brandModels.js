@@ -316,7 +316,8 @@ export const BMW_BRANCHES = [
 export const INEOS_BRANCHES = [
   { code: '10', name: 'Ineos - SZR' },
   { code: '25', name: 'Ineos - Sajja' },
-  { code: '410', name: 'Ineos - 410' },
+  { code: '40', name: 'Ineos - Deira' },
+  { code: '80', name: 'Ineos - Abu Dhabi' },
   { code: '99', name: 'Ineos - Head Office' }
 ];
 
