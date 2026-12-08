@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useCustomer } from '../context/CustomerContext';
-import { apiFetch, executeRpaCase } from '../utils/api';
+import { apiFetch, executeRpaCase, getRpaCaseStatus, isValidUuid } from '../utils/api';
 import { getBranchesForGroup } from '../data/brandModels';
 import { 
   FaSearch, 
@@ -89,6 +89,8 @@ export default function SalesEnquiriesView() {
   const [showroomTime, setShowroomTime] = useState("11:00");
   const [showroomBranch, setShowroomBranch] = useState("");
   const [showroomManufacturer, setShowroomManufacturer] = useState("");
+  const [showroomSalesExecId, setShowroomSalesExecId] = useState("");
+  const [showroomTaskId, setShowroomTaskId] = useState("");
   const [actionSubmitting, setActionSubmitting] = useState(false);
   const [actionProgressStatus, setActionProgressStatus] = useState(null);
   const [actionToast, setActionToast] = useState(null);
@@ -105,6 +107,8 @@ export default function SalesEnquiriesView() {
     const defBranch = branches[0] ? `${branches[0].code} - ${branches[0].name}` : '10 - Sheikh Zayed Rd';
     setShowroomBranch(defBranch);
     setShowroomManufacturer(enq?.make || dynamicGroup);
+    setShowroomSalesExecId(String(enq?.salesExecutiveId || enq?.advisor?.code || customer?.salesExecutiveId || '').trim());
+    setShowroomTaskId(String(enq?.taskId || '').trim());
 
     setActionProgressStatus(null);
     setActionToast(null);
@@ -129,29 +133,43 @@ export default function SalesEnquiriesView() {
     const dynamicGroup = group || showroomManufacturer || 'BMW';
     const requestedAt = `${showroomDate}T${showroomTime}:00`;
 
+    let resolvedEnquiryId = showroomEnquiryId.trim();
+    let resolvedSalesExecId = showroomSalesExecId.trim();
+    if ((!resolvedSalesExecId || resolvedEnquiryId.startsWith('ENQ-')) && showroomTaskId && isValidUuid(showroomTaskId)) {
+      try {
+        const taskData = await getRpaCaseStatus(showroomTaskId);
+        const resObj = taskData?.result || {};
+        const fetchedCode = resObj.salesExecutiveId || resObj.salespersonId || resObj.advisor?.code || taskData?.salesExecutiveId || '';
+        const fetchedEnq = resObj.enquiryId || resObj.enquiryNumber || '';
+        if (fetchedCode && String(fetchedCode).toLowerCase() !== 'null') {
+          resolvedSalesExecId = String(fetchedCode).trim();
+        }
+        if (fetchedEnq && String(fetchedEnq).toLowerCase() !== 'null') {
+          resolvedEnquiryId = String(fetchedEnq).trim();
+        }
+      } catch (pollErr) {
+        console.warn("Could not fetch task status before showroom appt:", pollErr);
+      }
+    }
+
     const payload = {
-      enquiryId: showroomEnquiryId.trim(),
+      enquiryId: resolvedEnquiryId,
       group: dynamicGroup,
       manufacturer: showroomManufacturer || dynamicGroup,
       branch: showroomBranch,
+      salesExecutiveId: resolvedSalesExecId || "pattepu",
       requestedAt
     };
 
     try {
-      const result = await executeRpaCase("BOOK_SHOWROOM_APPOINTMENT", payload, {
+      await executeRpaCase("BOOK_SHOWROOM_APPOINTMENT", payload, {
         createdBy: "genesys",
         callbackUrl: "http://localhost:9999/hook",
         onProgress: (status) => setActionProgressStatus(status)
       });
 
-      setActionToast({
-        isError: false,
-        message: `Showroom appointment for Enquiry #${showroomEnquiryId} booked successfully!`,
-        taskId: result?.taskId
-      });
-      setTimeout(() => {
-        setShowroomModalOpen(false);
-      }, 2500);
+      setActionToast(null);
+      setShowroomModalOpen(false);
     } catch (err) {
       console.error("Showroom Appt RPA error:", err);
       setActionToast({ isError: true, message: err.message || "Failed to book showroom appointment via Keyloop RPA." });
@@ -1246,21 +1264,6 @@ export default function SalesEnquiriesView() {
                   />
                 </div>
               </div>
-
-              {actionSubmitting && (
-                <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl flex items-center gap-3 text-xs text-purple-900 animate-pulse">
-                  <FaSpinner className="animate-spin text-purple-600 text-sm shrink-0" />
-                  <div className="flex-1">
-                    <span className="font-bold block">
-                      {actionProgressStatus === 'QUEUED' && 'Appointment case queued in Keyloop broker...'}
-                      {actionProgressStatus === 'CLAIMED' && 'Autoline RPA bot scheduling showroom appointment in Keyloop...'}
-                      {actionProgressStatus === 'COMPLETED' && 'Successfully scheduled!'}
-                      {!actionProgressStatus && 'Submitting showroom appointment case...'}
-                    </span>
-                    <span className="block text-[10px] text-purple-700 font-mono">POST /api/intake/cases (BOOK_SHOWROOM_APPOINTMENT)</span>
-                  </div>
-                </div>
-              )}
 
               <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
                 <button

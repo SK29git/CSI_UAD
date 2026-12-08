@@ -506,17 +506,23 @@ export default function SalesNewLeadView({
             resObj.salesExecutiveId ||
             resObj.salespersonId ||
             resObj.advisor?.code ||
+            taskData.salesExecutiveId ||
             "";
-          if (
+          const hasValidName =
             directName &&
             typeof directName === "string" &&
             directName.trim() &&
             directName.toLowerCase() !== "null" &&
-            directName !== "N/A"
-          ) {
+            directName !== "N/A";
+          const hasValidCode =
+            directCode &&
+            typeof directCode === "string" &&
+            directCode.trim() &&
+            directCode.toLowerCase() !== "null";
+          if (hasValidName || hasValidCode) {
             return {
               salesperson: {
-                name: directName.trim(),
+                name: hasValidName ? directName.trim() : directCode.trim(),
                 code: String(directCode || "").trim(),
                 email: resObj.advisor?.email || resObj.email || "",
                 branch: resObj.branch || "",
@@ -627,6 +633,45 @@ export default function SalesNewLeadView({
     return { salesperson: null, enquiryId: resolvedEnqId };
   };
 
+  const applyResolvedSalespersonToEnquiries = (taskId, res) => {
+    if (!res) return;
+    const resolvedEnqId = res.enquiryId ? String(res.enquiryId).trim() : "";
+    const resolvedCode = res.salesperson?.code ? String(res.salesperson.code).trim() : "";
+    const resolvedName = res.salesperson?.name ? String(res.salesperson.name).trim() : "";
+
+    if (resolvedEnqId && resolvedEnqId !== "CONVERTED" && resolvedEnqId !== "CREATED" && resolvedEnqId !== taskId && setEnquiryNumber) {
+      setEnquiryNumber(resolvedEnqId);
+    }
+
+    if (setEnquiries && (resolvedEnqId || resolvedCode || resolvedName)) {
+      setEnquiries((prev) => {
+        if (!Array.isArray(prev)) return prev;
+        return prev.map((e) => {
+          const matchesTask = taskId && e.taskId === taskId;
+          const matchesEnq = resolvedEnqId && (String(e.enquiryNumber) === resolvedEnqId || String(e.enquiryId) === resolvedEnqId);
+          if (!matchesTask && !matchesEnq && !e.isNew) return e;
+          return {
+            ...e,
+            ...(resolvedEnqId && resolvedEnqId !== "CONVERTED" && resolvedEnqId !== "CREATED"
+              ? { enquiryNumber: resolvedEnqId, enquiryId: resolvedEnqId }
+              : {}),
+            ...(resolvedCode ? { salesExecutiveId: resolvedCode } : {}),
+            ...(resolvedName || resolvedCode
+              ? {
+                  advisor: {
+                    ...(e.advisor || {}),
+                    name: resolvedName || e.advisor?.name || resolvedCode,
+                    code: resolvedCode || e.advisor?.code || "",
+                    email: res.salesperson?.email || e.advisor?.email || "",
+                  },
+                }
+              : {}),
+          };
+        });
+      });
+    }
+  };
+
   const startSalespersonPolling = ({
     taskId,
     enquiryId,
@@ -658,6 +703,7 @@ export default function SalesNewLeadView({
     // Immediate check
     performSalespersonCheck(initialState).then((res) => {
       if (res?.salesperson) {
+        applyResolvedSalespersonToEnquiries(initialState.taskId, res);
         setSalespersonPollState((prev) =>
           prev
             ? {
@@ -671,6 +717,7 @@ export default function SalesNewLeadView({
         return;
       }
       if (res?.enquiryId && !initialState.enquiryId) {
+        applyResolvedSalespersonToEnquiries(initialState.taskId, res);
         setSalespersonPollState((prev) =>
           prev ? { ...prev, enquiryId: res.enquiryId } : null,
         );
@@ -695,6 +742,7 @@ export default function SalesNewLeadView({
         const checkResult = await performSalespersonCheck(cur);
         if (checkResult?.salesperson) {
           clearInterval(pollingTimerRef.current);
+          applyResolvedSalespersonToEnquiries(cur.taskId, checkResult);
           setSalespersonPollState((prev) =>
             prev
               ? {
@@ -708,6 +756,7 @@ export default function SalesNewLeadView({
           return;
         }
         if (checkResult?.enquiryId && !cur.enquiryId) {
+          applyResolvedSalespersonToEnquiries(cur.taskId, checkResult);
           setSalespersonPollState((prev) =>
             prev ? { ...prev, enquiryId: checkResult.enquiryId } : null,
           );

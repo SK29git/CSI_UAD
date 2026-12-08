@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useCustomer } from '../context/CustomerContext';
-import { apiFetch, executeRpaCase } from '../utils/api';
+import { apiFetch, executeRpaCase, getRpaCaseStatus, isValidUuid } from '../utils/api';
 import { getBranchesForGroup } from '../data/brandModels';
 import { 
   FaCar, 
@@ -97,6 +97,7 @@ export default function SalesTestDriveView() {
   const [bookBranch, setBookBranch] = useState("");
   const [bookManufacturer, setBookManufacturer] = useState("");
   const [bookModel, setBookModel] = useState("");
+  const [bookVehicleId, setBookVehicleId] = useState("");
 
   // Reschedule Duration
   const [rescheduleDuration, setRescheduleDuration] = useState("30");
@@ -502,17 +503,66 @@ export default function SalesTestDriveView() {
     if (fleetSlot) {
       const veh = fleetSlot.vehicle || fleetSlot;
       setBookModel(veh.model || veh.description || '');
+      setBookVehicleId(String(fleetSlot.vehicleId || veh.vehicleId || fleetSlot.id || '').trim());
       if (fleetSlot.branch?.name) {
         const found = branches.find(b => b.name === fleetSlot.branch.name || b.code === fleetSlot.branch.code);
         if (found) setBookBranch(`${found.code} - ${found.name}`);
       }
     } else {
       setBookModel('');
+      setBookVehicleId('');
     }
 
     setActionProgressStatus(null);
     setActionToast(null);
     setBookModalOpen(true);
+  };
+
+  const resolveEnquirySalesExec = async (targetEnquiryId) => {
+    const cleanTarget = String(targetEnquiryId || '').trim();
+    const matched =
+      (Array.isArray(customerEnquiries)
+        ? customerEnquiries.find(
+            (enq) =>
+              String(enq.enquiryNumber || '') === cleanTarget ||
+              String(enq.enquiryId || '') === cleanTarget
+          )
+        : null) || (Array.isArray(customerEnquiries) ? customerEnquiries[0] : null);
+
+    let resolvedEnqId = cleanTarget;
+    let resolvedCode = String(
+      matched?.salesExecutiveId ||
+        matched?.advisor?.code ||
+        customer?.salesExecutiveId ||
+        ''
+    ).trim();
+
+    if ((!resolvedCode || resolvedEnqId.startsWith('ENQ-')) && matched?.taskId && isValidUuid(matched.taskId)) {
+      try {
+        const taskData = await getRpaCaseStatus(matched.taskId);
+        const resObj = taskData?.result || {};
+        const fetchedCode =
+          resObj.salesExecutiveId ||
+          resObj.salespersonId ||
+          resObj.advisor?.code ||
+          taskData?.salesExecutiveId ||
+          '';
+        const fetchedEnq = resObj.enquiryId || resObj.enquiryNumber || '';
+        if (fetchedCode && String(fetchedCode).toLowerCase() !== 'null') {
+          resolvedCode = String(fetchedCode).trim();
+        }
+        if (fetchedEnq && String(fetchedEnq).toLowerCase() !== 'null') {
+          resolvedEnqId = String(fetchedEnq).trim();
+        }
+      } catch (err) {
+        console.warn('Could not poll task status for salesExecutiveId:', err);
+      }
+    }
+
+    return {
+      enquiryId: resolvedEnqId,
+      salesExecutiveId: resolvedCode || 'pattepu',
+    };
   };
 
   const handleConfirmBook = async (e) => {
@@ -534,14 +584,18 @@ export default function SalesTestDriveView() {
     const startAt = `${bookDate}T${bookStartTime}:00`;
     const endAt = `${bookDate}T${bookEndTime}:00`;
 
+    const resolved = await resolveEnquirySalesExec(bookEnquiryId);
+
     const payload = {
-      enquiryId: bookEnquiryId.trim(),
+      enquiryId: resolved.enquiryId,
       group: dynamicGroup,
       manufacturer: bookManufacturer || dynamicGroup,
       branch: bookBranch,
       startAt,
       endAt,
-      model: bookModel || ""
+      model: bookModel || "",
+      salesExecutiveId: resolved.salesExecutiveId,
+      ...(bookVehicleId ? { vehicleId: bookVehicleId } : {}),
     };
 
     try {
@@ -628,29 +682,26 @@ export default function SalesTestDriveView() {
     const dynamicGroup = group || customer?.keyloopGroup || 'BMW';
     const requestedAt = `${showroomDate}T${showroomTime}:00`;
 
+    const resolved = await resolveEnquirySalesExec(showroomEnquiryId);
+
     const payload = {
-      enquiryId: showroomEnquiryId.trim(),
+      enquiryId: resolved.enquiryId,
       group: dynamicGroup,
       manufacturer: showroomManufacturer || dynamicGroup,
       branch: showroomBranch,
+      salesExecutiveId: resolved.salesExecutiveId,
       requestedAt
     };
 
     try {
-      const result = await executeRpaCase("BOOK_SHOWROOM_APPOINTMENT", payload, {
+      await executeRpaCase("BOOK_SHOWROOM_APPOINTMENT", payload, {
         createdBy: "genesys",
         callbackUrl: "http://localhost:9999/hook",
         onProgress: (status) => setActionProgressStatus(status)
       });
 
-      setActionToast({
-        isError: false,
-        message: `Showroom appointment booked successfully for ${showroomDate} at ${showroomTime}!`,
-        taskId: result?.taskId
-      });
-      setTimeout(() => {
-        setShowroomModalOpen(false);
-      }, 2000);
+      setActionToast(null);
+      setShowroomModalOpen(false);
     } catch (err) {
       console.error("Showroom Appt RPA error:", err);
       setActionToast({ isError: true, message: err.message || "Failed to book showroom appointment via Keyloop RPA." });
@@ -2001,22 +2052,6 @@ export default function SalesTestDriveView() {
                   />
                 </div>
               </div>
-
-              {/* Progress Banner */}
-              {actionSubmitting && (
-                <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl flex items-center gap-3 text-xs text-purple-900 animate-pulse">
-                  <FaSpinner className="animate-spin text-purple-600 text-sm shrink-0" />
-                  <div className="flex-1">
-                    <span className="font-bold block">
-                      {actionProgressStatus === 'QUEUED' && 'Appointment case queued in Keyloop broker...'}
-                      {actionProgressStatus === 'CLAIMED' && 'Autoline RPA bot scheduling showroom appointment in Keyloop...'}
-                      {actionProgressStatus === 'COMPLETED' && 'Successfully scheduled!'}
-                      {!actionProgressStatus && 'Submitting showroom appointment case...'}
-                    </span>
-                    <span className="block text-[10px] text-purple-700 font-mono">POST /api/intake/cases (BOOK_SHOWROOM_APPOINTMENT)</span>
-                  </div>
-                </div>
-              )}
 
               {/* Footer */}
               <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
