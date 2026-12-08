@@ -1543,22 +1543,6 @@ export default function SalesTestDriveView() {
                 </div>
               </div>
 
-              {/* Progress Banner */}
-              {actionSubmitting && (
-                <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl flex items-center gap-3 text-xs text-indigo-900 animate-pulse">
-                  <FaSpinner className="animate-spin text-indigo-600 text-sm shrink-0" />
-                  <div className="flex-1">
-                    <span className="font-bold block">
-                      {actionProgressStatus === 'QUEUED' && 'Reschedule case queued in Keyloop broker...'}
-                      {actionProgressStatus === 'CLAIMED' && 'Autoline RPA bot updating booking in Keyloop...'}
-                      {actionProgressStatus === 'COMPLETED' && 'Successfully rescheduled!'}
-                      {!actionProgressStatus && 'Submitting reschedule case...'}
-                    </span>
-                    <span className="block text-[10px] text-indigo-700 font-mono">POST /api/intake/cases (RESCHEDULE_DEMO_VEHICLE)</span>
-                  </div>
-                </div>
-              )}
-
               {/* Footer */}
               <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
                 <button
