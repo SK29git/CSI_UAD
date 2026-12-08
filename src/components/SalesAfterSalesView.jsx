@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useCustomer } from "../context/CustomerContext";
+import { useCustomer, normalizeGroupForQuery } from "../context/CustomerContext";
 import { apiFetch, createSalesFollowUpCase, createServiceFollowUpCase } from "../utils/api";
 import VehiclePackagesModal from "./VehiclePackagesModal";
 import {
@@ -52,6 +52,7 @@ export default function SalesAfterSalesView({
   const {
     customer,
     vehicles: contextVehicles = [],
+    enquiries: contextEnquiries = [],
     currentMobile: contextMobile,
     group: contextGroup,
   } = useCustomer();
@@ -114,6 +115,7 @@ export default function SalesAfterSalesView({
     "please do a follow up on this customer",
   );
   const [submittingFollowUp, setSubmittingFollowUp] = useState(false);
+  const [followUpConfirmed, setFollowUpConfirmed] = useState(false);
   const [followUpToast, setFollowUpToast] = useState(null);
 
   // Auto dismiss success toast after 8s
@@ -131,8 +133,26 @@ export default function SalesAfterSalesView({
     const custName = options.customerName || customerName || "";
     const grp = options.group || group || "BMW";
     const branchCode = options.branchCode || customer?.branchCode || "";
-    const rawAdvisorId = String(options.advisorId || "").trim();
-    const rawAdvisorName = String(options.advisorName || "").trim();
+
+    const openEnq =
+      (Array.isArray(contextEnquiries) &&
+        (contextEnquiries.find((e) => String(e.status || e.outcome || "").toUpperCase() === "OPEN") ||
+          contextEnquiries[0])) ||
+      null;
+
+    const rawAdvisorId = String(
+      options.advisorId ||
+        openEnq?.salesExecutiveId ||
+        openEnq?.advisor?.code ||
+        customer?.salesExecutiveId ||
+        ""
+    ).trim();
+    const rawAdvisorName = String(
+      options.advisorName ||
+        openEnq?.advisor?.name ||
+        openEnq?.salesExecutive ||
+        ""
+    ).trim();
 
     // Show name and code both when advisor name is available
     let displayAdvisor = rawAdvisorId;
@@ -168,7 +188,31 @@ export default function SalesAfterSalesView({
     setFollowUpAdvisorName(rawAdvisorName);
     setFollowUpAdvisorDisplay(displayAdvisor);
     setFollowUpNotes(defaultNotes);
+    setFollowUpConfirmed(false);
+    setFollowUpToast(null);
     setShowFollowUpModal(true);
+
+    // If no advisor was found locally, fetch customer's open enquiries to resolve salesExecutiveId
+    if (!rawAdvisorId && custId) {
+      const queryGrp = normalizeGroupForQuery(grp);
+      apiFetch(`/api/v1/enquiries?group=${encodeURIComponent(queryGrp)}&customerNumber=${encodeURIComponent(custId)}`)
+        .then((res) => {
+          if (res && res.ok && Array.isArray(res.data) && res.data.length > 0) {
+            const enq =
+              res.data.find((e) => String(e.status || e.outcome || "").toUpperCase() === "OPEN") ||
+              res.data[0];
+            const code = String(enq?.salesExecutiveId || enq?.advisor?.code || "").trim();
+            const name = String(enq?.advisor?.name || enq?.salesExecutive || "").trim();
+            if (code || name) {
+              const disp = name && code ? `${name} (${code})` : (name || code);
+              setFollowUpAdvisorId(code);
+              setFollowUpAdvisorName(name);
+              setFollowUpAdvisorDisplay(disp);
+            }
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const handleFollowUpSubmit = async (e) => {
@@ -206,14 +250,12 @@ export default function SalesAfterSalesView({
           ? await createServiceFollowUpCase(payload)
           : await createSalesFollowUpCase(payload);
       if (res && (res.ok || res.taskId)) {
-        setFollowUpToast({
-          isError: false,
-          message: `Sales follow-up scheduled successfully via Keyloop RPA!`,
-          taskId: res.taskId || res.result?.taskId,
-          status: res.status || "QUEUED",
-          details: payload,
-        });
-        setShowFollowUpModal(false);
+        setFollowUpToast(null);
+        setFollowUpConfirmed(true);
+        setTimeout(() => {
+          setShowFollowUpModal(false);
+          setFollowUpConfirmed(false);
+        }, 1000);
       } else {
         setFollowUpToast({
           isError: true,
@@ -258,10 +300,11 @@ export default function SalesAfterSalesView({
     setLoading(true);
 
     try {
+      const queryGroup = normalizeGroupForQuery(group);
       // 1. Fetch customer's vehicles: /api/v1/vehicles?group={group}&customerNumber={customerNumber}
       if (customerNumber) {
         const vehRes = await apiFetch(
-          `/api/v1/vehicles?group=${group}&customerNumber=${customerNumber}`,
+          `/api/v1/vehicles?group=${encodeURIComponent(queryGroup)}&customerNumber=${encodeURIComponent(customerNumber)}`,
         );
         let vList = [];
         if (vehRes && vehRes.ok && Array.isArray(vehRes.data)) {
@@ -273,7 +316,7 @@ export default function SalesAfterSalesView({
 
         // 2. Fetch customer's service bookings: /api/v1/customers/{group}/{customerNumber}/service-bookings
         const bookRes = await apiFetch(
-          `/api/v1/customers/${group}/${customerNumber}/service-bookings`,
+          `/api/v1/customers/${encodeURIComponent(queryGroup)}/${encodeURIComponent(customerNumber)}/service-bookings`,
         );
         let bList = [];
         if (bookRes && bookRes.ok) {
@@ -1366,13 +1409,22 @@ export default function SalesAfterSalesView({
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingFollowUp}
-                  className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg font-bold text-xs cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors"
+                  disabled={submittingFollowUp || followUpConfirmed}
+                  className={`px-4 py-1.5 disabled:opacity-90 text-white rounded-lg font-bold text-xs cursor-pointer flex items-center gap-1.5 shadow-xs transition-colors ${
+                    followUpConfirmed
+                      ? "bg-emerald-600 hover:bg-emerald-600"
+                      : "bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                  }`}
                 >
                   {submittingFollowUp ? (
                     <>
                       <FaSpinner className="animate-spin text-xs" />
-                      <span>Processing...</span>
+                      <span>Scheduling...</span>
+                    </>
+                  ) : followUpConfirmed ? (
+                    <>
+                      <FaCheckCircle className="text-xs" />
+                      <span>Followed Up</span>
                     </>
                   ) : (
                     <>

@@ -6,6 +6,10 @@ import {
   COMPLAINT_DEPARTMENTS,
   COMPLAINT_SOURCES,
   COMPLAINT_PRIORITIES,
+  INEOS_COMPLAINT_SOURCES,
+  INEOS_COMPLAINT_PRIORITIES,
+  INEOS_COMPLAINT_GROUPS,
+  INEOS_COMPLAINT_CATEGORIES_BY_GROUP,
   getGroupsForDepartment,
   getCategoriesForDepartmentAndGroup,
 } from "../data/complaintHierarchy";
@@ -132,10 +136,14 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
   // Cascading change handlers
   const handleDepartmentChange = (newDept) => {
     setDepartment(newDept);
-    const groups = getGroupsForDepartment(newDept);
-    const nextGroup = groups[0] || "";
+    const isIneos = String(group || "").toUpperCase() === "INEOS";
+    const groups = isIneos ? INEOS_COMPLAINT_GROUPS : getGroupsForDepartment(newDept);
+    const nextGroup = isIneos && groups.includes("Complaint General") ? "Complaint General" : (groups[0] || "");
     setComplaintGroup(nextGroup);
-    const cats = getCategoriesForDepartmentAndGroup(newDept, nextGroup);
+    const cats =
+      isIneos && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[nextGroup]
+        ? INEOS_COMPLAINT_CATEGORIES_BY_GROUP[nextGroup]
+        : getCategoriesForDepartmentAndGroup(newDept, nextGroup);
     setCategory(cats[0] || "");
 
     // Update assigned user dropdown according to the newly selected department
@@ -145,15 +153,20 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
 
   const handleGroupChange = (newGroup) => {
     setComplaintGroup(newGroup);
-    const cats = getCategoriesForDepartmentAndGroup(department, newGroup);
+    const isIneos = String(group || "").toUpperCase() === "INEOS";
+    const cats =
+      isIneos && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[newGroup]
+        ? INEOS_COMPLAINT_CATEGORIES_BY_GROUP[newGroup]
+        : getCategoriesForDepartmentAndGroup(department, newGroup);
     setCategory(cats[0] || "");
   };
 
-  const availableGroups = getGroupsForDepartment(department);
-  const availableCategories = getCategoriesForDepartmentAndGroup(
-    department,
-    complaintGroup,
-  );
+  const isIneosGroup = String(group || "").toUpperCase() === "INEOS";
+  const availableGroups = isIneosGroup ? INEOS_COMPLAINT_GROUPS : getGroupsForDepartment(department);
+  const availableCategories =
+    isIneosGroup && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[complaintGroup]
+      ? INEOS_COMPLAINT_CATEGORIES_BY_GROUP[complaintGroup]
+      : getCategoriesForDepartmentAndGroup(department, complaintGroup);
   const availableUsers = getUsersByDepartment(department);
   const selectedUser =
     availableUsers.find((u) => u.id === assignedUserId) ||
@@ -218,6 +231,28 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
       setGroup(contextGroup);
     }
   }, [contextGroup]);
+
+  const availableSources = isIneosGroup ? INEOS_COMPLAINT_SOURCES : COMPLAINT_SOURCES;
+  const availablePriorities = isIneosGroup ? INEOS_COMPLAINT_PRIORITIES : COMPLAINT_PRIORITIES;
+
+  useEffect(() => {
+    if (!availableSources.includes(source)) {
+      setSource(availableSources[0]);
+    }
+    if (!availablePriorities.includes(complaintPriority)) {
+      setComplaintPriority(isIneosGroup ? "Medium" : availablePriorities[0]);
+    }
+    if (!availableGroups.includes(complaintGroup)) {
+      setComplaintGroup(
+        isIneosGroup && availableGroups.includes("Complaint General")
+          ? "Complaint General"
+          : (availableGroups[0] || "")
+      );
+    }
+    if (!availableCategories.includes(category) && availableCategories.length > 0) {
+      setCategory(availableCategories[0]);
+    }
+  }, [group, isIneosGroup, availableSources, availablePriorities, availableGroups, availableCategories, source, complaintPriority, complaintGroup, category]);
 
   const brandGroups = ["Geely", "BMW", "MINI", "Rolls-Royce", "INEOS"];
 
@@ -295,8 +330,9 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
 
       const res = restSettled.status === "fulfilled" ? restSettled.value : null;
       const rpaRes = rpaSettled.status === "fulfilled" ? rpaSettled.value : null;
+      const rpaOk = Boolean(rpaRes && (rpaRes.ok || rpaRes.taskId));
 
-      if ((res && res.ok) || (rpaRes && (rpaRes.ok || rpaRes.taskId))) {
+      if (rpaOk) {
         setIsSuccessCreated(true);
         const returnedRef =
           res?.referenceId || res?.data?.referenceId || details.externalRef;
@@ -347,14 +383,26 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
           setIsSuccessCreated(false);
         }, 5000);
       } else {
-        const restErr = restSettled.status === "rejected" ? restSettled.reason?.message : null;
-        const rpaErr = rpaSettled.status === "rejected" ? rpaSettled.reason?.message : null;
+        setIsSuccessCreated(false);
+        const rpaErr =
+          rpaSettled.status === "rejected"
+            ? rpaSettled.reason?.data?.message ||
+              rpaSettled.reason?.data?.errorMessage ||
+              rpaSettled.reason?.message
+            : null;
+        const restErr =
+          restSettled.status === "rejected"
+            ? restSettled.reason?.data?.message ||
+              restSettled.reason?.data?.errorMessage ||
+              restSettled.reason?.message
+            : null;
         setToast({
           isError: true,
           message:
+            rpaErr ||
+            rpaRes?.errorMessage ||
             res?.errorMessage ||
             restErr ||
-            rpaErr ||
             "Failed to create complaint ticket",
         });
       }
@@ -741,7 +789,7 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
                   onChange={(e) => setSource(e.target.value)}
                   className="w-full h-full bg-transparent border-0 focus:outline-none font-semibold text-gray-800 text-xs cursor-pointer truncate"
                 >
-                  {COMPLAINT_SOURCES.map((s) => (
+                  {availableSources.map((s) => (
                     <option key={s} value={s}>
                       {s}
                     </option>
@@ -764,7 +812,7 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
                   onChange={(e) => setComplaintPriority(e.target.value)}
                   className="w-full h-full bg-transparent border-0 focus:outline-none font-semibold text-gray-800 text-xs cursor-pointer"
                 >
-                  {COMPLAINT_PRIORITIES.map((p) => (
+                  {availablePriorities.map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>

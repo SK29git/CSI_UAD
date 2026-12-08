@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useCustomer, isExistingCustomer } from '../context/CustomerContext';
-import { createSalesTaskCase } from '../utils/api';
+import { useCustomer, isExistingCustomer, normalizeGroupForQuery } from '../context/CustomerContext';
+import { apiFetch, createSalesTaskCase } from '../utils/api';
 import { 
   BRAND_OPTIONS, 
   getModelsForBrand, 
@@ -25,43 +25,19 @@ import {
 } from 'react-icons/fa';
 
 export const WHO_PROMPTED_OPTIONS = [
-  { code: 'AUTODROM', description: 'Dubai Autodrome' },
-  { code: 'BMWSTOCK', description: 'BMW Stock Locator' },
-  { code: 'BMWiPORT', description: 'BMW Portal' },
   { code: 'CALLCENT', description: 'CRM Outbound' },
-  { code: 'DLRWEBS', description: 'BPS Portal' },
-  { code: 'Dubiz', description: 'Dubizzle' },
-  { code: 'Email', description: 'Email' },
-  { code: 'FACEBOOK', description: 'Facebook' },
-  { code: 'IG', description: 'Instagram' },
-  { code: 'INTERNAL', description: 'Internal Deal' },
-  { code: 'LEADSBRI', description: 'Leads Bridge' },
-  { code: 'LINKED', description: 'Linked-In' },
-  { code: 'MINIPORT', description: 'www.mini-dubai.com' },
-  { code: 'MINSTOCK', description: 'MINI Stock Locator' },
   { code: 'MKTEVT', description: 'Marketing Event' },
-  { code: 'OLBNR', description: 'Online Banners' },
   { code: 'OUTADS', description: 'Outdoor Advertising' },
-  { code: 'REFF', description: 'Referrals' },
-  { code: 'SAD', description: 'Showroom at your doorstep' },
-  { code: 'SB', description: 'Service Booking' },
-  { code: 'SEARCH', description: 'Search Engines' },
-  { code: 'SERVICE', description: 'Service Department' },
-  { code: 'SMS', description: 'SMS' },
-  { code: 'SNAP', description: 'SNAPCHAT' },
-  { code: 'TIK', description: 'TIKTOK' },
-  { code: 'TWITTER', description: 'Twitter' },
-  { code: 'WHTAPP', description: 'Whatsapp' },
-  { code: 'WINDSHOP', description: 'Window Shopping' },
-  { code: 'YTUBE', description: 'Youtube' }
+  { code: 'SERVICE', description: 'Service Department' }
 ];
 
 export default function SalesCreateTaskView() {
-  const { customer, vehicles = [], group: contextGroup } = useCustomer();
+  const { customer, vehicles = [], enquiries = [], group: contextGroup } = useCustomer();
   const hasCustomer = isExistingCustomer(customer);
 
   // Group / Brand
   const resolvedGroup = contextGroup || customer?.group || customer?.keyloopGroup || 'BMW';
+  const isIneosInitial = String(resolvedGroup).toUpperCase() === 'INEOS';
 
   // Customer ID & Name
   const resolvedCustomerId = customer?.customerNumber || customer?.customerId || '';
@@ -70,8 +46,14 @@ export default function SalesCreateTaskView() {
     : '';
   const resolvedCustomerName = rawCustomerName || customer?.customerName || '';
 
-  // Sales Executive (only present if returned from customer profile)
+  const openEnq = Array.isArray(enquiries)
+    ? (enquiries.find(e => String(e.status || e.outcome || '').toUpperCase() === 'OPEN') || enquiries[0])
+    : null;
+
+  // Sales Executive (from customer profile or open enquiry)
   const rawSalesExecutive = (
+    openEnq?.salesExecutiveId ||
+    openEnq?.advisor?.code ||
     customer?.salesExecutiveId || 
     customer?.salesExecutive || 
     customer?.salesAdvisor || 
@@ -123,10 +105,13 @@ export default function SalesCreateTaskView() {
     group: resolvedGroup,
     customerId: resolvedCustomerId,
     customerName: resolvedCustomerName,
-    whoPrompted: 'SB',
+    whoPrompted: 'CALLCENT',
     vehicleType: hasCustomerVehicle ? 'used' : 'new',
     manufacturer: hasCustomerVehicle ? customerVehicleMake : resolvedGroup,
-    model: hasCustomerVehicle ? customerVehicleModel : 'X5 M',
+    model: hasCustomerVehicle ? customerVehicleModel : (isIneosInitial ? (getModelsForBrand('INEOS')[0] || 'Station Wagon') : 'X5 M'),
+    vehicleDescription: '',
+    vehicleNotes: '',
+    salesExecutiveId: rawSalesExecutive || (isIneosInitial ? 'pattepu' : ''),
     dueDate: () => {
       const d = new Date();
       d.setDate(d.getDate() + 2);
@@ -148,6 +133,8 @@ export default function SalesCreateTaskView() {
       const custNo = customer.customerNumber || customer.customerId || '';
       const name = `${customer.title ? customer.title + ' ' : ''}${customer.firstName || ''} ${customer.surname || ''}`.trim();
       const grp = contextGroup || customer.group || customer.keyloopGroup || 'BMW';
+      const isIneosGrp = String(grp).toUpperCase() === 'INEOS';
+      const ineosModels = getModelsForBrand('INEOS');
 
       setFormData(prev => ({
         ...prev,
@@ -155,11 +142,30 @@ export default function SalesCreateTaskView() {
         customerId: custNo || prev.customerId,
         customerName: name || customer.customerName || prev.customerName,
         manufacturer: hasCustomerVehicle ? customerVehicleMake : grp,
-        model: hasCustomerVehicle ? customerVehicleModel : prev.model,
+        model: hasCustomerVehicle
+          ? customerVehicleModel
+          : (isIneosGrp && (!prev.model || prev.model === 'X5 M') ? (ineosModels[0] || 'Station Wagon') : prev.model),
+        salesExecutiveId: rawSalesExecutive || prev.salesExecutiveId || (isIneosGrp ? 'pattepu' : ''),
         vehicleType: hasCustomerVehicle ? 'used' : prev.vehicleType
       }));
+
+      // If INEOS and no salesExecutiveId in context yet, query open enquiries
+      if (isIneosGrp && !rawSalesExecutive && custNo) {
+        const qGrp = normalizeGroupForQuery(grp);
+        apiFetch(`/api/v1/enquiries?group=${encodeURIComponent(qGrp)}&customerNumber=${encodeURIComponent(custNo)}`)
+          .then((res) => {
+            if (res && res.ok && Array.isArray(res.data) && res.data.length > 0) {
+              const enq = res.data.find(e => String(e.status || e.outcome || '').toUpperCase() === 'OPEN') || res.data[0];
+              const execCode = String(enq?.salesExecutiveId || enq?.advisor?.code || '').trim();
+              if (execCode) {
+                setFormData(prev => ({ ...prev, salesExecutiveId: execCode }));
+              }
+            }
+          })
+          .catch(() => {});
+      }
     }
-  }, [customer, contextGroup, hasCustomerVehicle, customerVehicleModel, customerVehicleMake]);
+  }, [customer, contextGroup, hasCustomerVehicle, customerVehicleModel, customerVehicleMake, rawSalesExecutive]);
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -233,12 +239,12 @@ For any Clarification, please call me on EXT: 4447.`;
             branchCode: String(customerBranchCode).trim() || '10',
             purchaseType: 'Private',
             dateRequired: nextMonthStr,
-            vehicleDescription: `${activeMake || 'INEOS'} ${activeModel || 'Station Wagon'}`.trim(),
-            vehicleNotes: String(formData.notes || 'Customer interested in buying').trim(),
+            vehicleDescription: String(formData.vehicleDescription || `${activeMake || 'INEOS'} ${activeModel || 'Station Wagon'}`).trim(),
+            vehicleNotes: String(formData.vehicleNotes || formData.notes || 'Customer interested in buying').trim(),
             eventTypes: ['CINE01', 'CINE02'],
-            whoPrompted: formData.whoPrompted && formData.whoPrompted !== 'SB' ? String(formData.whoPrompted).trim() : 'OUTBOUND',
+            whoPrompted: formData.whoPrompted && formData.whoPrompted !== 'CALLCENT' ? String(formData.whoPrompted).trim() : 'OUTBOUND',
             notes: String(formData.notes || '').trim(),
-            salesExecutiveId: String(rawSalesExecutive || 'pattepu').trim(),
+            salesExecutiveId: String(formData.salesExecutiveId || rawSalesExecutive || 'pattepu').trim(),
             dueDate: activeDueDate,
             dueTime: String(formData.dueTime).trim()
           }
@@ -252,7 +258,7 @@ For any Clarification, please call me on EXT: 4447.`;
             model: String(activeModel).trim(),
             branchCode: String(customerBranchCode).trim(),
             eventType: 'Z0000001', // Hardcoded as instructed
-            whoPrompted: String(formData.whoPrompted || 'SB').trim(),
+            whoPrompted: String(formData.whoPrompted || 'CALLCENT').trim(),
             notes: String(formData.notes || '').trim(),
             dueDate: activeDueDate,
             dueTime: String(formData.dueTime).trim()
@@ -509,6 +515,18 @@ For any Clarification, please call me on EXT: 4447.`;
                   value={customerVehicleModel}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-slate-100 text-slate-700 font-medium cursor-not-allowed select-none"
                 />
+              ) : String(formData.group || '').toUpperCase() === 'INEOS' ? (
+                <select
+                  name="model"
+                  value={formData.model}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
+                  required
+                >
+                  {(getModelsForBrand('INEOS').length > 0 ? getModelsForBrand('INEOS') : ['Station Wagon', 'Quartermaster']).map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
               ) : (
                 <>
                   <input
@@ -566,6 +584,55 @@ For any Clarification, please call me on EXT: 4447.`;
               />
             </div>
           </div>
+
+          {String(formData.group || '').toUpperCase() === 'INEOS' && (
+            <>
+              {/* Vehicle Description (INEOS) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Vehicle Description
+                </label>
+                <input
+                  type="text"
+                  name="vehicleDescription"
+                  value={formData.vehicleDescription}
+                  onChange={handleChange}
+                  placeholder="e.g. INEOS yellow"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {/* Vehicle Notes (INEOS) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Vehicle Notes
+                </label>
+                <input
+                  type="text"
+                  name="vehicleNotes"
+                  value={formData.vehicleNotes}
+                  onChange={handleChange}
+                  placeholder="e.g. Customer interested in buying"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {/* Sales Executive ID (INEOS) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Sales Executive ID
+                </label>
+                <input
+                  type="text"
+                  name="salesExecutiveId"
+                  value={formData.salesExecutiveId}
+                  onChange={handleChange}
+                  placeholder="e.g. pattepu"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-mono focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </>
+          )}
 
         </div>
 

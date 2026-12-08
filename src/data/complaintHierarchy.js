@@ -46,6 +46,51 @@ export const COMPLAINT_PRIORITIES = [
   "Normal"
 ];
 
+export const INEOS_COMPLAINT_SOURCES = [
+  "Customer Email",
+  "Google Review",
+  "Inbound Call",
+  "Internal",
+  "Social Media",
+  "Survey",
+  "WhatsApp"
+];
+
+export const INEOS_COMPLAINT_PRIORITIES = [
+  "High",
+  "Medium",
+  "Low"
+];
+
+export const INEOS_COMPLAINT_GROUPS = [
+  "Accounts Department",
+  "Call Centre",
+  "Complaint General",
+  "Logistics",
+  "Parts Complaint",
+  "Sales Complaint",
+  "Suggestion",
+  "Workshop Complaint"
+];
+
+export const INEOS_COMPLAINT_CATEGORIES_BY_GROUP = {
+  "Complaint General": [
+    "Attitude & Customer approach",
+    "Equipment breakdown",
+    "Job not correct first time",
+    "Lack of Manpower",
+    "Lack of monitoringTeam leader",
+    "Lack of space Small workshop",
+    "Lack of supervision",
+    "Lack of team work",
+    "Others",
+    "Process Change",
+    "Ramadan/Eid /Public holidays",
+    "Unplanned schedule",
+    "Workshop overloaded"
+  ]
+};
+
 export const COMPLAINT_HIERARCHY = {
   "Service": {
     "Process": [

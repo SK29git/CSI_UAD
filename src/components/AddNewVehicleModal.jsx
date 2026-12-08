@@ -244,11 +244,16 @@ export default function AddNewVehicleModal({
 
     setSubmitting(true);
 
+    const rawBranch = String(customer?.branchCode || '10').split(' - ')[0].trim();
+    const safeBranchCode = rawBranch === '210' || rawBranch === '410' ? '10' : rawBranch || '10';
+    const isIneosBrand = String(selectedBrand || '').toUpperCase() === 'INEOS';
+    const normalizedManufacturer = isIneosBrand ? 'Ineos' : selectedBrand;
+
     const payloadDetails = {
       group: selectedBrand,
-      manufacturer: selectedBrand,
-      brand: selectedBrand,
-      make: selectedBrand,
+      branchCode: safeBranchCode,
+      manufacturer: normalizedManufacturer,
+      ...(isIneosBrand ? {} : { brand: normalizedManufacturer, make: normalizedManufacturer }),
       customerId: String(customerId).trim(),
       customerName: customerName.trim() || undefined,
       registrationNumber: cleanPlate,
