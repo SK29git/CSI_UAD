@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useCustomer } from '../context/CustomerContext';
+import { useCustomer, normalizeGroupForQuery } from '../context/CustomerContext';
 import { apiFetch, executeRpaCase, getRpaCaseStatus, isValidUuid } from '../utils/api';
 import { getBranchesForGroup } from '../data/brandModels';
 import { 
@@ -175,8 +175,9 @@ export default function SalesTestDriveView() {
       : (selectedEnquiry || customer?.enquiryNumber || (customerEnquiries[0] && customerEnquiries[0].enquiryNumber) || contextEnquiryNumber || urlEnquiry || "");
 
     try {
+      const queryGroup = normalizeGroupForQuery(group);
       // 1.1 Fetch available demo vehicles: GET /api/v1/test-drives/vehicles?group={{group}}
-      const slotsUrl = `/api/v1/test-drives/vehicles?group=${encodeURIComponent(group)}`;
+      const slotsUrl = `/api/v1/test-drives/vehicles?group=${encodeURIComponent(queryGroup)}`;
       apiFetch(slotsUrl).then(res => {
         if (res && res.ok && Array.isArray(res.data)) {
           setAvailableSlots(res.data);
@@ -188,13 +189,13 @@ export default function SalesTestDriveView() {
       // 1.2 Fetch bookings based on active filter mode
       let bookings = [];
       if (mode === 'customer' && customerNumber) {
-        const custUrl = `/api/v1/test-drives/customer/${encodeURIComponent(group)}/${encodeURIComponent(customerNumber)}`;
+        const custUrl = `/api/v1/test-drives/customer/${encodeURIComponent(queryGroup)}/${encodeURIComponent(customerNumber)}`;
         const custRes = await apiFetch(custUrl);
         if (custRes && custRes.ok && Array.isArray(custRes.data)) {
           bookings = custRes.data;
         }
       } else if (enqToQuery) {
-        const enqUrl = `/api/v1/test-drives/${encodeURIComponent(group)}/enquiry/${encodeURIComponent(enqToQuery)}`;
+        const enqUrl = `/api/v1/test-drives/${encodeURIComponent(queryGroup)}/enquiry/${encodeURIComponent(enqToQuery)}`;
         const enqRes = await apiFetch(enqUrl);
         if (enqRes && enqRes.ok && Array.isArray(enqRes.data)) {
           bookings = enqRes.data;
@@ -202,7 +203,7 @@ export default function SalesTestDriveView() {
       }
 
       if (bookings.length === 0 && !enqToQuery && customerNumber) {
-        const fallbackUrl = `/api/v1/test-drives/customer/${encodeURIComponent(group)}/${encodeURIComponent(customerNumber)}`;
+        const fallbackUrl = `/api/v1/test-drives/customer/${encodeURIComponent(queryGroup)}/${encodeURIComponent(customerNumber)}`;
         const custRes = await apiFetch(fallbackUrl);
         if (custRes && custRes.ok && Array.isArray(custRes.data)) {
           bookings = custRes.data;
@@ -503,14 +504,19 @@ export default function SalesTestDriveView() {
     if (fleetSlot) {
       const veh = fleetSlot.vehicle || fleetSlot;
       setBookModel(veh.model || veh.description || '');
-      setBookVehicleId(String(fleetSlot.vehicleId || veh.vehicleId || fleetSlot.id || '').trim());
+      setBookVehicleId(String(veh.vehicleNumber || fleetSlot.vehicleNumber || fleetSlot.vehicleId || veh.vehicleId || fleetSlot.id || '').trim());
       if (fleetSlot.branch?.name) {
         const found = branches.find(b => b.name === fleetSlot.branch.name || b.code === fleetSlot.branch.code);
         if (found) setBookBranch(`${found.code} - ${found.name}`);
       }
     } else {
       setBookModel('');
-      setBookVehicleId('');
+      const firstIneos = (availableSlots || []).find((s) => {
+        const v = s.vehicle || s;
+        return String(v.brand || s.brand || '').toUpperCase() === 'INEOS' && (v.vehicleNumber || s.vehicleNumber);
+      });
+      const firstVeh = firstIneos ? (firstIneos.vehicle || firstIneos) : null;
+      setBookVehicleId(firstVeh ? String(firstVeh.vehicleNumber || firstIneos.vehicleNumber || '').trim() : '');
     }
 
     setActionProgressStatus(null);
@@ -581,22 +587,40 @@ export default function SalesTestDriveView() {
     setActionToast(null);
 
     const dynamicGroup = group || customer?.keyloopGroup || 'BMW';
-    const startAt = `${bookDate}T${bookStartTime}:00`;
-    const endAt = `${bookDate}T${bookEndTime}:00`;
+    const isIneosGroup = String(dynamicGroup).toUpperCase() === 'INEOS';
+    const startAt = isIneosGroup ? `${bookDate}T${bookStartTime}` : `${bookDate}T${bookStartTime}:00`;
+    const endAt = isIneosGroup ? `${bookDate}T${bookEndTime}` : `${bookDate}T${bookEndTime}:00`;
+
+    if (isIneosGroup && !bookVehicleId.trim()) {
+      setActionSubmitting(false);
+      setActionToast({ isError: true, message: "Vehicle ID is required to book an INEOS demo vehicle. Please select a vehicle from the demo fleet." });
+      return;
+    }
 
     const resolved = await resolveEnquirySalesExec(bookEnquiryId);
 
-    const payload = {
-      enquiryId: resolved.enquiryId,
-      group: dynamicGroup,
-      manufacturer: bookManufacturer || dynamicGroup,
-      branch: bookBranch,
-      startAt,
-      endAt,
-      model: bookModel || "",
-      salesExecutiveId: resolved.salesExecutiveId,
-      ...(bookVehicleId ? { vehicleId: bookVehicleId } : {}),
-    };
+    const payload = isIneosGroup
+      ? {
+          group: "INEOS",
+          enquiryId: resolved.enquiryId,
+          vehicleId: bookVehicleId.trim(),
+          branch: bookBranch,
+          startAt,
+          endAt,
+          salesExecutiveId: resolved.salesExecutiveId,
+          productGenius: "kunnath",
+        }
+      : {
+          enquiryId: resolved.enquiryId,
+          group: dynamicGroup,
+          manufacturer: bookManufacturer || dynamicGroup,
+          branch: bookBranch,
+          startAt,
+          endAt,
+          model: bookModel || "",
+          salesExecutiveId: resolved.salesExecutiveId,
+          ...(bookVehicleId ? { vehicleId: bookVehicleId } : {}),
+        };
 
     try {
       const result = await executeRpaCase("BOOK_DEMO_VEHICLE", payload, {
@@ -1779,15 +1803,40 @@ export default function SalesTestDriveView() {
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
-                    <FaCar className="text-gray-400 text-xs" /> Model
+                    <FaCar className="text-gray-400 text-xs" /> {String(group || '').toUpperCase() === 'INEOS' ? 'Demo Vehicle ID *' : 'Model'}
                   </label>
-                  <input
-                    type="text"
-                    value={bookModel}
-                    onChange={(e) => setBookModel(e.target.value)}
-                    placeholder="e.g. X5 M (F95)"
-                    className="w-full p-2.5 bg-gray-50 border border-gray-200 hover:border-gray-300 focus:border-blue-600 focus:bg-white rounded-xl font-semibold text-gray-800 text-xs focus:outline-none transition-all shadow-2xs"
-                  />
+                  {String(group || '').toUpperCase() === 'INEOS' ? (
+                    <select
+                      required
+                      value={bookVehicleId}
+                      onChange={(e) => setBookVehicleId(e.target.value)}
+                      className="w-full p-2.5 bg-gray-50 border border-gray-200 hover:border-gray-300 focus:border-blue-600 focus:bg-white rounded-xl font-mono font-bold text-gray-800 text-xs focus:outline-none transition-all shadow-2xs"
+                    >
+                      <option value="">-- Select Demo Vehicle --</option>
+                      {(availableSlots || []).map((slot, idx) => {
+                        const v = slot.vehicle || slot;
+                        const vId = String(v.vehicleNumber || slot.vehicleNumber || slot.vehicleId || v.vehicleId || '').trim();
+                        if (!vId) return null;
+                        const label = `${vId} — ${formatVehicleDisplay(v)}${v.registrationNumber ? ` (${v.registrationNumber})` : ''}`;
+                        return (
+                          <option key={`${vId}-${idx}`} value={vId}>
+                            {label}
+                          </option>
+                        );
+                      })}
+                      {bookVehicleId && !(availableSlots || []).some((s) => String((s.vehicle || s).vehicleNumber || s.vehicleNumber || '') === bookVehicleId) && (
+                        <option value={bookVehicleId}>#{bookVehicleId}</option>
+                      )}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={bookModel}
+                      onChange={(e) => setBookModel(e.target.value)}
+                      placeholder="e.g. X5 M (F95)"
+                      className="w-full p-2.5 bg-gray-50 border border-gray-200 hover:border-gray-300 focus:border-blue-600 focus:bg-white rounded-xl font-semibold text-gray-800 text-xs focus:outline-none transition-all shadow-2xs"
+                    />
+                  )}
                 </div>
               </div>
 
