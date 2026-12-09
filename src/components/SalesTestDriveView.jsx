@@ -87,6 +87,7 @@ export default function SalesTestDriveView() {
   // Cancel Form Fields (RPA: CANCEL_DEMO_VEHICLE)
   const [cancelReason, setCancelReason] = useState("Customer requested cancellation");
   const [cancelCustomReason, setCancelCustomReason] = useState("");
+  const [cancelConfirmed, setCancelConfirmed] = useState(false);
   const [cancelEnquiryId, setCancelEnquiryId] = useState("");
 
   // Book Demo Vehicle Form Fields (RPA: BOOK_DEMO_VEHICLE)
@@ -448,6 +449,7 @@ export default function SalesTestDriveView() {
     setCancelCustomReason("");
     setActionProgressStatus(null);
     setActionToast(null);
+    setCancelConfirmed(false);
     setCancelModalOpen(true);
   };
 
@@ -475,17 +477,14 @@ export default function SalesTestDriveView() {
     };
 
     try {
-      const result = await executeRpaCase("CANCEL_DEMO_VEHICLE", payload, {
+      await executeRpaCase("CANCEL_DEMO_VEHICLE", payload, {
         createdBy: "genesys",
         callbackUrl: "http://localhost:9999/hook",
         onProgress: (status) => setActionProgressStatus(status)
       });
 
-      setActionToast({
-        isError: false,
-        message: `Test drive booking successfully cancelled in Keyloop!`,
-        taskId: result?.taskId
-      });
+      setActionToast(null);
+      setCancelConfirmed(true);
 
       const targetId = String(activeBookingForAction?.bookingId || activeBookingForAction?.bookingNumber || activeBookingForAction?.id);
       setTestDrives(prev => prev.map(item => {
@@ -502,8 +501,9 @@ export default function SalesTestDriveView() {
 
       setTimeout(() => {
         setCancelModalOpen(false);
+        setCancelConfirmed(false);
         fetchTestDrives();
-      }, 1500);
+      }, 1000);
     } catch (err) {
       console.error("Cancel RPA error:", err);
       setActionToast({
@@ -1607,10 +1607,13 @@ export default function SalesTestDriveView() {
                   <FaBan className="text-base" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-bold text-gray-900 text-sm leading-tight">
                       Cancel Test Drive Booking
                     </h3>
+                    <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                      {group || customer?.keyloopGroup || 'BMW'}
+                    </span>
                     <span className="bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                       Booking #{activeBookingForAction.bookingId || activeBookingForAction.bookingNumber || activeBookingForAction.id}
                     </span>
@@ -1698,27 +1701,11 @@ export default function SalesTestDriveView() {
                 </div>
               )}
 
-              {/* Progress Banner */}
-              {actionSubmitting && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-3 text-xs text-rose-900 animate-pulse">
-                  <FaSpinner className="animate-spin text-rose-600 text-sm shrink-0" />
-                  <div className="flex-1">
-                    <span className="font-bold block">
-                      {actionProgressStatus === 'QUEUED' && 'Cancellation case queued in Keyloop broker...'}
-                      {actionProgressStatus === 'CLAIMED' && 'Autoline RPA bot cancelling booking in Keyloop...'}
-                      {actionProgressStatus === 'COMPLETED' && 'Successfully cancelled!'}
-                      {!actionProgressStatus && 'Submitting cancellation case...'}
-                    </span>
-                    <span className="block text-[10px] text-rose-700 font-mono">POST /api/intake/cases (CANCEL_DEMO_VEHICLE)</span>
-                  </div>
-                </div>
-              )}
-
               {/* Footer */}
               <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  disabled={actionSubmitting}
+                  disabled={actionSubmitting || cancelConfirmed}
                   onClick={() => setCancelModalOpen(false)}
                   className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition-colors cursor-pointer shadow-2xs"
                 >
@@ -1726,11 +1713,29 @@ export default function SalesTestDriveView() {
                 </button>
                 <button
                   type="submit"
-                  disabled={actionSubmitting}
-                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 disabled:opacity-50 text-white font-bold cursor-pointer text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2"
+                  disabled={actionSubmitting || cancelConfirmed}
+                  className={`px-5 py-2.5 disabled:opacity-90 text-white font-bold cursor-pointer text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2 ${
+                    cancelConfirmed
+                      ? 'bg-emerald-600 hover:bg-emerald-600'
+                      : 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 disabled:opacity-50'
+                  }`}
                 >
-                  {actionSubmitting ? <FaSpinner className="animate-spin text-xs" /> : <FaBan className="text-xs" />}
-                  <span>Confirm Cancellation</span>
+                  {actionSubmitting ? (
+                    <>
+                      <FaSpinner className="animate-spin text-xs" />
+                      <span>Cancelling...</span>
+                    </>
+                  ) : cancelConfirmed ? (
+                    <>
+                      <FaCheckCircle className="text-xs" />
+                      <span>Cancelled</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaBan className="text-xs" />
+                      <span>Confirm Cancellation</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>
