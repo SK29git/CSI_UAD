@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiFetch, executeRpaCase, updateCustomerCase, convertProspectToCustomer, sendCustomerSmsMessage } from '../utils/api';
+import { apiFetch, executeRpaCase, updateCustomerCase, convertProspectToCustomer, sendCustomerSmsMessage, submitCustomerDataVerification } from '../utils/api';
 import GlobalToast from '../components/GlobalToast';
 import CustomerVerificationModal from '../components/CustomerVerificationModal';
 import FloatingSmsWidget from '../components/FloatingSmsWidget';
@@ -2028,28 +2028,42 @@ export function CustomerProvider({ children }) {
     const currentMonthYear = `${String(new Date().getMonth() + 1).padStart(2, '0')}/${String(new Date().getFullYear()).slice(-2)}`;
     const verifiedCode = details.dataVerified || `DV ${currentMonthYear}`;
 
+    const isGeelyOrIneos = ["INEOS", "GEELY"].includes(String(cleanGroup).trim().toUpperCase());
+    const resolvedFirstName = String(details.firstName !== undefined ? details.firstName : (customer?.firstName || "")).trim();
+    const resolvedSurname = String(details.surname !== undefined ? details.surname : (customer?.surname || "")).trim();
+
     // Schema matching POST /api/intake/cases (caseType: "UPDATE_CUSTOMER")
-    const caseDetails = {
-      group: cleanGroup,
-      customerId: String(custNo).trim(),
-      customerName: String(fullName).trim(),
-      sourceOfInformation: String(details.sourceOfInformation || details.source || "Walk-in").trim(),
-      personalId: String(details.personalId || details.idCardNumber || customer?.personalId || customer?.idCardNumber || customer?.nationalId || "").trim(),
-      dataVerified: String(verifiedCode).trim(),
-      area: String(details.area !== undefined ? details.area : (customer?.location?.area || "")).trim(),
-      city: String(details.city !== undefined ? details.city : (customer?.location?.city || "Dubai")).trim(),
-      country: String(details.country !== undefined ? details.country : (customer?.country || customer?.location?.country || "")).trim(),
-      postcode: String(details.postcode !== undefined ? details.postcode : (customer?.location?.postcode || "")).trim(),
-      mobile: String(details.mobile !== undefined ? details.mobile : (customer?.mobile || "")).trim(),
-      homePhone: String(details.homePhone !== undefined ? details.homePhone : (customer?.homePhone || customer?.homeTelephone || "")).trim(),
-      workPhone: String(details.workPhone !== undefined ? details.workPhone : (customer?.workPhone || customer?.businessPhone || customer?.officePhone || "")).trim(),
-      email: String(details.email !== undefined ? details.email : (customer?.email || "")).trim(),
-      homeEmail: String(details.homeEmail !== undefined ? details.homeEmail : (customer?.homeEmail || "")).trim(),
-      workEmail: String(details.workEmail !== undefined ? details.workEmail : (customer?.workEmail || customer?.businessEmail || customer?.officeEmail || "")).trim(),
-      preferredPhone: String(details.preferredPhone !== undefined ? details.preferredPhone : (details.mobile || customer?.mobile || "")).trim(),
-      preferredEmail: String(details.preferredEmail !== undefined ? details.preferredEmail : (details.email || customer?.email || "")).trim(),
-      nationality: String(details.nationality !== undefined ? details.nationality : (customer?.nationality || "")).trim()
-    };
+    const caseDetails = isGeelyOrIneos
+      ? {
+          group: cleanGroup,
+          customerId: String(custNo).trim(),
+          customerName: String(fullName).trim(),
+          ...(resolvedFirstName ? { firstName: resolvedFirstName } : {}),
+          ...(resolvedSurname ? { surname: resolvedSurname } : {}),
+          area: String(details.area !== undefined ? details.area : (customer?.location?.area || "")).trim(),
+          city: String(details.city !== undefined ? details.city : (customer?.location?.city || "Dubai")).trim(),
+          country: String(details.country || customer?.country || customer?.location?.country || "United Arab Emirates").trim(),
+          mobile: String(details.mobile !== undefined ? details.mobile : (customer?.mobile || "")).trim(),
+          email: String(details.email !== undefined ? details.email : (customer?.email || "")).trim(),
+          personalId: String(details.personalId || details.idCardNumber || customer?.personalId || customer?.idCardNumber || customer?.nationalId || "").trim()
+        }
+      : {
+          group: cleanGroup,
+          customerId: String(custNo).trim(),
+          customerName: String(fullName).trim(),
+          sourceOfInformation: String(details.sourceOfInformation || details.source || "Walk-in").trim(),
+          personalId: String(details.personalId || details.idCardNumber || customer?.personalId || customer?.idCardNumber || customer?.nationalId || "").trim(),
+          dataVerified: String(verifiedCode).trim(),
+          area: String(details.area !== undefined ? details.area : (customer?.location?.area || "")).trim(),
+          city: String(details.city !== undefined ? details.city : (customer?.location?.city || "Dubai")).trim(),
+          country: String(details.country !== undefined ? details.country : (customer?.country || customer?.location?.country || "")).trim(),
+          postcode: String(details.postcode !== undefined ? details.postcode : (customer?.location?.postcode || "")).trim(),
+          mobile: String(details.mobile !== undefined ? details.mobile : (customer?.mobile || "")).trim(),
+          email: String(details.email !== undefined ? details.email : (customer?.email || "")).trim(),
+          preferredPhone: String(details.preferredPhone !== undefined ? details.preferredPhone : (details.mobile || customer?.mobile || "")).trim(),
+          preferredEmail: String(details.preferredEmail !== undefined ? details.preferredEmail : (details.email || customer?.email || "")).trim(),
+          nationality: String(details.nationality !== undefined ? details.nationality : (customer?.nationality || "")).trim()
+        };
 
     console.log("Submitting UPDATE_CUSTOMER RPA intake payload:", caseDetails);
 
@@ -2058,9 +2072,27 @@ export function CustomerProvider({ children }) {
       callbackUrl: "http://localhost:9999/hook"
     });
 
+    if (isGeelyOrIneos) {
+      await submitCustomerDataVerification(
+        {
+          group: cleanGroup,
+          customerId: String(custNo).trim(),
+          customerName: String(fullName).trim(),
+          dataVerified: String(verifiedCode).trim(),
+          documentsVerified: "Yes",
+          trackEmiratesIdVerification: "Yes",
+          trackMulkiyaVerification: "No"
+        },
+        {
+          createdBy: agentId || "genesys",
+          callbackUrl: "http://localhost:9999/hook"
+        }
+      );
+    }
+
     const updatedVerification = {
       ...(customer?.verificationStatus || {}),
-      status: caseDetails.dataVerified,
+      status: String(verifiedCode).trim(),
       lastVerifiedOn: new Date().toISOString().split('T')[0],
       lastVerifiedBy: agentId || "genesys",
       lastEditedOn: new Date().toISOString().split('T')[0],
@@ -2071,23 +2103,23 @@ export function CustomerProvider({ children }) {
       const updatedProfile = {
         ...customer,
         personalId: caseDetails.personalId,
-        dataVerified: caseDetails.dataVerified,
-        sourceOfInformation: caseDetails.sourceOfInformation,
+        dataVerified: String(verifiedCode).trim(),
+        sourceOfInformation: caseDetails.sourceOfInformation || details.sourceOfInformation || customer.sourceOfInformation,
         nationality: caseDetails.nationality || customer.nationality,
         mobile: caseDetails.mobile || customer.mobile,
         mobileRaw: (caseDetails.mobile || customer.mobile || "").replace(/\D/g, ''),
-        homePhone: caseDetails.homePhone !== undefined ? caseDetails.homePhone : (customer.homePhone || ""),
-        workPhone: caseDetails.workPhone !== undefined ? caseDetails.workPhone : (customer.workPhone || ""),
+        homePhone: details.homePhone !== undefined ? details.homePhone : (customer.homePhone || ""),
+        workPhone: details.workPhone !== undefined ? details.workPhone : (customer.workPhone || ""),
         email: caseDetails.email || customer.email,
-        homeEmail: caseDetails.homeEmail !== undefined ? caseDetails.homeEmail : (customer.homeEmail || ""),
-        workEmail: caseDetails.workEmail !== undefined ? caseDetails.workEmail : (customer.workEmail || ""),
-        preferredPhone: caseDetails.preferredPhone,
-        preferredEmail: caseDetails.preferredEmail,
+        homeEmail: details.homeEmail !== undefined ? details.homeEmail : (customer.homeEmail || ""),
+        workEmail: details.workEmail !== undefined ? details.workEmail : (customer.workEmail || ""),
+        preferredPhone: caseDetails.preferredPhone || details.preferredPhone || customer.preferredPhone,
+        preferredEmail: caseDetails.preferredEmail || details.preferredEmail || customer.preferredEmail,
         location: {
           ...(customer.location || {}),
           area: caseDetails.area,
           city: caseDetails.city,
-          postcode: caseDetails.postcode
+          postcode: caseDetails.postcode !== undefined ? caseDetails.postcode : (customer.location?.postcode || "")
         },
         verificationStatus: updatedVerification,
         lastUpdated: new Date().toISOString().split('T')[0]

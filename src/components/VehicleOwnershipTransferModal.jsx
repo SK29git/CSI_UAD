@@ -99,6 +99,11 @@ export default function VehicleOwnershipTransferModal({
   const [newIdIssuingAuthority, setNewIdIssuingAuthority] = useState('Dubai');
   const [newIdExpiryDate, setNewIdExpiryDate] = useState('');
   const [newDataVerified, setNewDataVerified] = useState('DV');
+  const [newBranchCode, setNewBranchCode] = useState('10');
+  const [newSource, setNewSource] = useState('EM');
+  const [newDateOfBirth, setNewDateOfBirth] = useState('');
+  const [newDemographicCode, setNewDemographicCode] = useState('Asia');
+  const [newPersonalId, setNewPersonalId] = useState('');
 
   // Submission & Feedback State
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -115,8 +120,23 @@ export default function VehicleOwnershipTransferModal({
   // Reset or initialize when modal opens
   useEffect(() => {
     if (isOpen) {
-      setGroup(initialGroup || contextGroup || customer?.keyloopGroup || 'BMW');
-      setVin(initialVin || selectedVin || (vehicles.length > 0 ? (vehicles[0].vin || vehicles[0].chassisNumber) : '') || '');
+      const rawGrp = initialGroup || contextGroup || customer?.keyloopGroup || 'BMW';
+      const matchedGrp = GROUP_OPTIONS.find(
+        (opt) => opt.toUpperCase() === String(rawGrp).trim().toUpperCase()
+      ) || rawGrp;
+      setGroup(matchedGrp);
+
+      const resolvedVin = initialVin || selectedVin || (vehicles.length > 0 ? (vehicles[0].vin || vehicles[0].chassisNumber) : '') || '';
+      setVin(resolvedVin);
+
+      const activeVeh =
+        vehicles.find((v) => (v.vin || v.chassisNumber) === resolvedVin) ||
+        vehicles[0] ||
+        null;
+      const vehReg = activeVeh?.registrationNumber || activeVeh?.plateNumber || '';
+      if (vehReg) {
+        setPreviousRegNo(String(vehReg).trim());
+      }
       
       if (customer && !existingCustomerId) {
         const cNum = customer.customerNumber || customer.customerId || '';
@@ -304,17 +324,26 @@ export default function VehicleOwnershipTransferModal({
           return;
         }
 
-        details = {
-          group: group.trim(),
-          vin: cleanVin,
-          customerId: existingCustomerId.trim(),
-          customerName: existingCustomerName.trim(),
-          dataVerified: existingDataVerified.trim() || "DU",
-          dataVerifiedPeriod: existingDataVerifiedPeriod.trim(),
-          nationality: existingNationality.trim(),
-          previousRegistrationNumber: previousRegNo.trim(),
-          previousRegistrationDate: previousRegDate.trim()
-        };
+        const isIneosGrp = String(group).trim().toUpperCase() === 'INEOS';
+        details = isIneosGrp
+          ? {
+              group: 'INEOS',
+              vin: cleanVin,
+              registrationNumber: previousRegNo.trim(),
+              customerId: existingCustomerId.trim(),
+              customerName: existingCustomerName.trim(),
+            }
+          : {
+              group: group.trim(),
+              vin: cleanVin,
+              customerId: existingCustomerId.trim(),
+              customerName: existingCustomerName.trim(),
+              dataVerified: existingDataVerified.trim() || "DU",
+              dataVerifiedPeriod: existingDataVerifiedPeriod.trim(),
+              nationality: existingNationality.trim(),
+              previousRegistrationNumber: previousRegNo.trim(),
+              previousRegistrationDate: previousRegDate.trim()
+            };
       } else {
         // Payload 2: Vehicle Link ownership to a new customer
         if (!newFirstName.trim()) {
@@ -333,34 +362,61 @@ export default function VehicleOwnershipTransferModal({
           return;
         }
 
-        details = {
-          group: group.trim(),
-          vin: cleanVin,
-          titleCode: newTitleCode.trim() || "Mr.",
-          firstName: newFirstName.trim(),
-          surname: newSurname.trim(),
-          area: newArea.trim() || "Deira",
-          city: newCity.trim() || "Dubai",
-          country: newCountry.trim() || "United Arab Emirates",
-          mobile: newMobile.trim(),
-          email: newEmail.trim(),
-          nationality: newNationality.trim(),
-          idCardNumber: newIdCardNumber.trim(),
-          idIssuingAuthority: newIdIssuingAuthority.trim() || "Dubai",
-          idExpiryDate: newIdExpiryDate.trim(),
-          dataVerified: newDataVerified.trim() || "DV"
-        };
+        const isIneosNew = String(group).trim().toUpperCase() === 'INEOS';
+        details = isIneosNew
+          ? {
+              group: 'INEOS',
+              vin: cleanVin,
+              registrationNumber: previousRegNo.trim(),
+              branchCode: newBranchCode.trim() || '10',
+              titleCode: newTitleCode.trim() || 'Mr.',
+              firstName: newFirstName.trim(),
+              surname: newSurname.trim(),
+              mobile: newMobile.trim(),
+              email: newEmail.trim(),
+              area: newArea.trim() || 'Al Mamzar',
+              city: newCity.trim() || 'Dubai',
+              country: newCountry.trim() || 'United Arab Emirates',
+              source: newSource.trim() || 'EM',
+              dateOfBirth: newDateOfBirth.trim(),
+              demographicCode: newDemographicCode.trim() || 'Asia',
+              nationality: newNationality.trim(),
+              personalId:
+                newPersonalId.trim() ||
+                newIdCardNumber.trim() ||
+                String(Math.floor(100000000000000 + Math.random() * 900000000000000)),
+              idCardNumber: newIdCardNumber.trim(),
+              idExpiryDate: newIdExpiryDate.trim(),
+              idIssuingAuthority: newIdIssuingAuthority.trim() || 'Dubai'
+            }
+          : {
+              group: group.trim(),
+              vin: cleanVin,
+              titleCode: newTitleCode.trim() || "Mr.",
+              firstName: newFirstName.trim(),
+              surname: newSurname.trim(),
+              area: newArea.trim() || "Deira",
+              city: newCity.trim() || "Dubai",
+              country: newCountry.trim() || "United Arab Emirates",
+              mobile: newMobile.trim(),
+              email: newEmail.trim(),
+              nationality: newNationality.trim(),
+              idCardNumber: newIdCardNumber.trim(),
+              idIssuingAuthority: newIdIssuingAuthority.trim() || "Dubai",
+              idExpiryDate: newIdExpiryDate.trim(),
+              dataVerified: newDataVerified.trim() || "DV"
+            };
       }
 
       const res = await linkVehicleToCustomer(details, {
         createdBy: agentId || "genesys"
       });
 
-      // 2. Submit Customer Data Verification Case (CUSTOMER_DATA_VERIFICATION) if not already verified
-      const targetCustId = transferMode === 'EXISTING' ? existingCustomerId.trim() : (customer?.customerNumber || '');
-      const targetCustName = transferMode === 'EXISTING' ? existingCustomerName.trim() : `${newFirstName} ${newSurname}`.trim();
+      // 2. Submit Customer Data Verification Case (CUSTOMER_DATA_VERIFICATION) only for EXISTING customer
+      const targetCustId = existingCustomerId.trim();
+      const targetCustName = existingCustomerName.trim();
       
-      if (!isDataVerified && targetCustId && targetCustName) {
+      if (transferMode === 'EXISTING' && !isDataVerified && targetCustId && targetCustName) {
         try {
           await submitCustomerDataVerification({
             group: group.trim() || 'BMW',
@@ -629,76 +685,94 @@ export default function VehicleOwnershipTransferModal({
                   />
                 </div>
 
-                {/* Nationality */}
-                <div>
-                  <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
-                    <FaGlobe className="text-gray-400 text-[10px]" /> Nationality
-                  </label>
-                  <input
-                    type="text"
-                    value={existingNationality}
-                    onChange={(e) => setExistingNationality(e.target.value)}
-                    placeholder="e.g. India"
-                    className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs"
-                  />
-                </div>
+                {String(group).trim().toUpperCase() === 'INEOS' ? (
+                  <div className="sm:col-span-2">
+                    <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
+                      Registration Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={previousRegNo}
+                      onChange={(e) => setPreviousRegNo(e.target.value.toUpperCase())}
+                      placeholder="e.g. 316493 or 47215-11-AUH"
+                      className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs uppercase"
+                      required
+                    />
+                  </div>
+                ) : (
+                  <>
+                    {/* Nationality */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
+                        <FaGlobe className="text-gray-400 text-[10px]" /> Nationality
+                      </label>
+                      <input
+                        type="text"
+                        value={existingNationality}
+                        onChange={(e) => setExistingNationality(e.target.value)}
+                        placeholder="e.g. India"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs"
+                      />
+                    </div>
 
-                {/* Data Verified Code */}
-                <div>
-                  <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
-                    Data Verified Status
-                  </label>
-                  <select
-                    value={existingDataVerified}
-                    onChange={(e) => setExistingDataVerified(e.target.value)}
-                    className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 cursor-pointer shadow-2xs"
-                  >
-                    {VERIFIED_OPTIONS_EXISTING.map(opt => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </div>
+                    {/* Data Verified Code */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
+                        Data Verified Status
+                      </label>
+                      <select
+                        value={existingDataVerified}
+                        onChange={(e) => setExistingDataVerified(e.target.value)}
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 cursor-pointer shadow-2xs"
+                      >
+                        {VERIFIED_OPTIONS_EXISTING.map(opt => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </select>
+                    </div>
 
-                {/* Data Verified Period */}
-                <div>
-                  <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
-                    Verification Period
-                  </label>
-                  <input
-                    type="text"
-                    value={existingDataVerifiedPeriod}
-                    onChange={(e) => setExistingDataVerifiedPeriod(e.target.value)}
-                    placeholder="e.g. 1 Year / Q1"
-                    className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs"
-                  />
-                </div>
+                    {/* Data Verified Period */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
+                        Verification Period
+                      </label>
+                      <input
+                        type="text"
+                        value={existingDataVerifiedPeriod}
+                        onChange={(e) => setExistingDataVerifiedPeriod(e.target.value)}
+                        placeholder="e.g. 1 Year / Q1"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs"
+                      />
+                    </div>
 
-                {/* Previous Registration Number (Plate) */}
-                <div>
-                  <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
-                    Previous Registration # (Plate)
-                  </label>
-                  <input
-                    type="text"
-                    value={previousRegNo}
-                    onChange={(e) => setPreviousRegNo(e.target.value.toUpperCase())}
-                    placeholder="e.g. DXB A12345"
-                    className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs uppercase"
-                  />
-                </div>
+                    {/* Previous Registration Number (Plate) */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
+                        Previous Registration # (Plate)
+                      </label>
+                      <input
+                        type="text"
+                        value={previousRegNo}
+                        onChange={(e) => setPreviousRegNo(e.target.value.toUpperCase())}
+                        placeholder="e.g. DXB A12345"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs uppercase"
+                      />
+                    </div>
 
-                {/* Previous Registration Date */}
-                <div className="sm:col-span-2">
-                  <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
-                    <FaCalendarAlt className="text-gray-400 text-[10px]" /> Previous Registration Date
-                  </label>
-                  <input
-                    type="date"
-                    value={previousRegDate}
-                    onChange={(e) => setPreviousRegDate(e.target.value)}
-                    className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs"
-                  />
-                </div>
+                    {/* Previous Registration Date */}
+                    <div className="sm:col-span-2">
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 flex items-center gap-1.5">
+                        <FaCalendarAlt className="text-gray-400 text-[10px]" /> Previous Registration Date
+                      </label>
+                      <input
+                        type="date"
+                        value={previousRegDate}
+                        onChange={(e) => setPreviousRegDate(e.target.value)}
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-blue-600 shadow-2xs"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -844,6 +918,93 @@ export default function VehicleOwnershipTransferModal({
                     className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
                   />
                 </div>
+
+                {String(group).trim().toUpperCase() === 'INEOS' && (
+                  <>
+                    {/* Registration Number */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 block">
+                        Registration Number
+                      </label>
+                      <input
+                        type="text"
+                        value={previousRegNo}
+                        onChange={(e) => setPreviousRegNo(e.target.value.toUpperCase())}
+                        placeholder="e.g. 316493"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-emerald-600 shadow-2xs uppercase"
+                      />
+                    </div>
+
+                    {/* Branch Code */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 block">
+                        Branch Code
+                      </label>
+                      <input
+                        type="text"
+                        value={newBranchCode}
+                        onChange={(e) => setNewBranchCode(e.target.value)}
+                        placeholder="e.g. 10"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-mono font-semibold text-gray-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
+                      />
+                    </div>
+
+                    {/* Date of Birth */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 block">
+                        Date of Birth
+                      </label>
+                      <input
+                        type="date"
+                        value={newDateOfBirth}
+                        onChange={(e) => setNewDateOfBirth(e.target.value)}
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
+                      />
+                    </div>
+
+                    {/* Source */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 block">
+                        Source
+                      </label>
+                      <input
+                        type="text"
+                        value={newSource}
+                        onChange={(e) => setNewSource(e.target.value)}
+                        placeholder="e.g. EM"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
+                      />
+                    </div>
+
+                    {/* Demographic Code */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 block">
+                        Demographic Code
+                      </label>
+                      <input
+                        type="text"
+                        value={newDemographicCode}
+                        onChange={(e) => setNewDemographicCode(e.target.value)}
+                        placeholder="e.g. Asia"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-semibold text-gray-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
+                      />
+                    </div>
+
+                    {/* Personal ID */}
+                    <div>
+                      <label className="text-[11px] font-bold text-gray-700 mb-1 block">
+                        Personal ID
+                      </label>
+                      <input
+                        type="text"
+                        value={newPersonalId}
+                        onChange={(e) => setNewPersonalId(e.target.value)}
+                        placeholder="e.g. 784200082364832"
+                        className="w-full p-2 bg-white border border-gray-300 rounded-lg font-mono font-semibold text-gray-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Identity Details Card */}

@@ -33,6 +33,29 @@ export const BRAND_MANUFACTURERS = [
 const FUEL_TYPES = ['Petrol', 'Diesel', 'Hybrid', 'Electric', 'Plug-in Hybrid'];
 const ODOMETER_TYPES = ['Kilometres', 'Miles'];
 
+const INEOS_MODELS = [
+  { chassisCode: 'G01D', modelName: 'Station Wagon', modelAsShown: 'Station Wagon (G01D) — SUV' },
+  { chassisCode: 'G09D', modelName: 'Quartermaster', modelAsShown: 'Quartermaster (G09D) — Pick up' }
+];
+
+const INEOS_VARIANTS_BY_MODEL = {
+  G01D: [
+    { variantCode: 'G01C', variant: '1924 Edition' },
+    { variantCode: 'G01DA', variant: 'Base Edition' },
+    { variantCode: 'G01DB', variant: 'Trialmaster Edition' },
+    { variantCode: 'G01DC', variant: 'Fieldmaster Edition' },
+    { variantCode: 'G01DD', variant: 'Fieldmaster Black Edition' },
+    { variantCode: 'G13C', variant: 'Arcane Works' },
+    { variantCode: 'G13D', variant: 'Arcane Works' }
+  ],
+  G09D: [
+    { variantCode: 'G09DA', variant: 'Base Edition' },
+    { variantCode: 'G09DB', variant: 'Trialmaster Edition' },
+    { variantCode: 'G09DC', variant: 'Fieldmaster Edition' },
+    { variantCode: 'G09DD', variant: 'Fieldmaster Black Edition' }
+  ]
+};
+
 export default function AddNewVehicleModal({
   isOpen = false,
   onClose,
@@ -135,9 +158,12 @@ export default function AddNewVehicleModal({
 
   // Models for the selected brand
   const currentBrandModels = useMemo(() => {
-    const isBMW = String(selectedBrand).toUpperCase() === 'BMW';
-    if (isBMW) {
+    const upperBrand = String(selectedBrand).toUpperCase();
+    if (upperBrand === 'BMW') {
       return BMW_MODELS;
+    }
+    if (upperBrand === 'INEOS') {
+      return INEOS_MODELS;
     }
     const rawList = getModelsForBrand(selectedBrand);
     if (Array.isArray(rawList) && rawList.length > 0) {
@@ -176,9 +202,12 @@ export default function AddNewVehicleModal({
   // Available variants for selected chassis
   const availableVariants = useMemo(() => {
     if (!selectedChassis) return [];
-    const isBMW = String(selectedBrand).toUpperCase() === 'BMW';
-    if (isBMW) {
+    const upperBrand = String(selectedBrand).toUpperCase();
+    if (upperBrand === 'BMW') {
       return getVariantsForModel(selectedChassis);
+    }
+    if (upperBrand === 'INEOS') {
+      return INEOS_VARIANTS_BY_MODEL[selectedChassis] || [];
     }
     return [
       { variantCode: 'STD', variant: 'Standard' }
@@ -188,8 +217,8 @@ export default function AddNewVehicleModal({
   // Select a model from custom dropdown
   const handleSelectModel = model => {
     setSelectedChassis(model.chassisCode);
-    const isBMW = String(selectedBrand).toUpperCase() === 'BMW';
-    setSelectedVariantCode(isBMW ? '' : 'STD');
+    const upperBrand = String(selectedBrand).toUpperCase();
+    setSelectedVariantCode(upperBrand === 'BMW' || upperBrand === 'INEOS' ? '' : 'STD');
     setCustomVariantCode('');
     setDescription(`${selectedBrand} ${model.modelName}`);
     setIsModelDropdownOpen(false);

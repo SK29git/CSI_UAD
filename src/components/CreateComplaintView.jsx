@@ -320,7 +320,7 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
           customer?.plateNo ||
           customer?.plateNumber ||
           "",
-        salesExecutiveId: selectedUser?.id || "pattepu",
+        salesExecutiveId: "kunnath",
       };
 
       const [restSettled, rpaSettled] = await Promise.allSettled([

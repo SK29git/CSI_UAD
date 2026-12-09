@@ -5,9 +5,16 @@
 export const API_BASE_URL = "https://ccaas.agmcgroup.ae";
 
 export async function apiFetch(path, options = {}) {
-  const relativeUrl = path.startsWith("/") ? path : `/${path}`;
-  const directUrl = path.startsWith("http")
-    ? path
+  const isGet = !options.method || String(options.method).toUpperCase() === "GET";
+  const normalizedPath = isGet
+    ? String(path)
+        .replace(/([?&]group=)ineos(?=&|$)/gi, "$1Ineos")
+        .replace(/(\/api\/v1\/(?:customers|vehicles|enquiries|complaints|test-drives|test-drives\/customer)\/)ineos(?=\/|$|\?)/gi, "$1Ineos")
+    : path;
+
+  const relativeUrl = normalizedPath.startsWith("/") ? normalizedPath : `/${normalizedPath}`;
+  const directUrl = normalizedPath.startsWith("http")
+    ? normalizedPath
     : `${API_BASE_URL}${relativeUrl}`;
 
   // 1. Try relative endpoint (uses Vite local proxy or Vercel rewrite)
@@ -263,7 +270,7 @@ export async function submitRpaCase(caseType, details, options = {}) {
     normalizedDetails.group &&
     String(normalizedDetails.group).trim().toUpperCase() === "INEOS"
   ) {
-    normalizedDetails.group = "INEOS";
+    normalizedDetails.group = "Ineos";
   }
 
   const normalizeShortBranch = (val) => {
@@ -274,7 +281,7 @@ export async function submitRpaCase(caseType, details, options = {}) {
     return code;
   };
 
-  if (normalizedDetails.group === "INEOS") {
+  if (normalizedDetails.group === "Ineos") {
     if (normalizedDetails.branch !== undefined && normalizedDetails.branch !== "") {
       normalizedDetails.branch = normalizeShortBranch(normalizedDetails.branch);
     }
@@ -748,7 +755,7 @@ export async function createComplaintRpaCase(details, options = {}) {
     externalReference: String(details.externalReference || details.externalRef || "").trim(),
     dateReceived: details.dateReceived || new Date().toISOString().split("T")[0],
     registrationNumber: String(details.registrationNumber || "").trim(),
-    salesExecutiveId: details.salesExecutiveId || "pattepu",
+    salesExecutiveId: details.salesExecutiveId || "kunnath",
   };
   return await executeRpaCase("CREATE_COMPLAINT", payloadDetails, {
     callbackUrl: options.callbackUrl || DEFAULT_RPA_CALLBACK_URL,
@@ -1144,7 +1151,7 @@ export async function createSalesTaskCase(details, options = {}) {
     normalizedDetails.group &&
     String(normalizedDetails.group).trim().toUpperCase() === "INEOS"
   ) {
-    normalizedDetails.group = "INEOS";
+    normalizedDetails.group = "Ineos";
   }
   if (normalizedDetails.branchCode !== undefined && normalizedDetails.branchCode !== "") {
     const code = String(normalizedDetails.branchCode).split(" - ")[0].trim();

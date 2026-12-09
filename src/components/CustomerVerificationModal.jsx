@@ -19,7 +19,7 @@ import {
   FaShieldAlt
 } from 'react-icons/fa';
 
-const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY', 'INEOS'];
+const GROUP_OPTIONS = ['BMW', 'MINI', 'ROLLS-ROYCE', 'GEELY', 'Ineos'];
 const SOURCE_OPTIONS = [
   'Walk-in',
   'Customer Call',
@@ -98,8 +98,11 @@ export default function CustomerVerificationModal({ isOpen = false, onClose, cus
       const resolvedPersonalId = customer.personalId || customer.idCardNumber || customer.nationalId || '';
       const resolvedNationality = customer.nationality || customer.nation || customer.countryOfOrigin || '';
 
+      const rawGroup = String(customer.keyloopGroup || currentGroup || 'BMW').trim();
+      const normalizedGroup = rawGroup.toUpperCase() === 'INEOS' ? 'Ineos' : rawGroup;
+
       setFormData({
-        group: customer.keyloopGroup || currentGroup || 'BMW',
+        group: normalizedGroup,
         customerId: String(custNo),
         customerName: custName,
         sourceOfInformation: customer.sourceOfInformation || 'Walk-in',
