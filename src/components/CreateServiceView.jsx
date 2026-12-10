@@ -6,6 +6,7 @@ import {
   generateZofeurToken,
   createZofeurVendorBooking
 } from "../utils/api";
+import { WHO_PROMPTED_OPTIONS } from "./SalesCreateTaskView";
 import {
   FaWrench,
   FaFileAlt,
@@ -27,6 +28,7 @@ import {
   FaCopy,
   FaCheck,
   FaExternalLinkAlt,
+  FaBullhorn,
 } from "react-icons/fa";
 
 export const SERVICE_REQUEST_REFERENCES = [
@@ -39,6 +41,19 @@ export const SERVICE_REQUEST_REFERENCES = [
   { type: "Z0000142", label: "A/C System Heath Check" },
   { type: "Z0000149", label: "Zofeur Pick Up / Drop Off" },
   { type: "DSCi", label: "DSCi Campaigns" },
+];
+
+export const INEOS_SERVICE_REQUEST_REFERENCES = [
+  { type: "IPE", label: "Inbound Parts Enq." },
+  { type: "CMO", label: "Inbound other service Enq." },
+  { type: "CMQ", label: "Inbound Quote - No Booking" },
+  { type: "ES3", label: "Recovery AGMC" },
+  { type: "ES5", label: "Service mobile inprogress" },
+  { type: "ES9", label: "Recovery AAA" },
+  { type: "CALL0001", label: "Connected Drive" },
+  { type: "CALL0002", label: "Service Contract" },
+  { type: "CDRN", label: "CD Motorshow Renewal" },
+  { type: "Z0000142", label: "A/C System Heath Check" },
 ];
 
 export const BREAKDOWN_REFERENCES = [
@@ -55,11 +70,6 @@ export default function CreateServiceView({ mode = "other_request" }) {
   const isZofeur = mode === "zofeur";
   const isBreakdown = mode === "breakdown";
   const title = isZofeur ? "Zofeur" : isBreakdown ? "Breakdown" : "Other Request";
-  const activeReferences = isZofeur
-    ? ZOFEUR_REFERENCES
-    : isBreakdown
-      ? BREAKDOWN_REFERENCES
-      : SERVICE_REQUEST_REFERENCES;
   const {
     customer,
     currentGroup,
@@ -81,6 +91,15 @@ export default function CreateServiceView({ mode = "other_request" }) {
     new URLSearchParams(window.location.search).get("group") ||
     "BMW";
 
+  const isIneos = String(group).trim().toUpperCase() === "INEOS";
+  const activeReferences = isZofeur
+    ? ZOFEUR_REFERENCES
+    : isBreakdown
+      ? BREAKDOWN_REFERENCES
+      : isIneos
+        ? INEOS_SERVICE_REQUEST_REFERENCES
+        : SERVICE_REQUEST_REFERENCES;
+
   const customerId =
     customer?.customerNumber || customer?.id || customer?.customerId || "";
 
@@ -95,8 +114,12 @@ export default function CreateServiceView({ mode = "other_request" }) {
         customer?.customerName ||
         "";
 
-  const branchCode =
+  const rawBranchCode =
     customer?.branchCode || customer?.branch || customer?.branch_code || "10";
+  const branchCode =
+    isIneos && (String(rawBranchCode).trim() === "210" || String(rawBranchCode).trim() === "410")
+      ? "10"
+      : rawBranchCode;
 
   const advisorId =
     customer?.salesExecutiveId ||
@@ -110,6 +133,7 @@ export default function CreateServiceView({ mode = "other_request" }) {
     return [];
   });
   const [notes, setNotes] = useState("");
+  const [whoPrompted, setWhoPrompted] = useState("CALLCENT");
 
   const toggleReference = (type) => {
     setSelectedReferences((prev) =>
@@ -349,17 +373,43 @@ export default function CreateServiceView({ mode = "other_request" }) {
             eventType: primaryEventType,
             eventTypes: additionalEventTypes,
             branchCode: branchCode,
-            salesExecutiveId: advisorId || "pattepu",
+            salesExecutiveId: advisorId || (isIneos ? "kunnath" : "pattepu"),
             notes: formattedNotes,
           };
 
+          const rpaNotesPayload = isIneos
+            ? {
+                group: group,
+                customerId: customerId,
+                customerName: customerName,
+                eventTypes: selectedReferences,
+                branchCode: branchCode,
+                salesExecutiveId: advisorId || "kunnath",
+                whoPrompted: whoPrompted || "CALLCENT",
+                notes: formattedNotes,
+              }
+            : commonPayload;
+
           if (isBreakdown || !isZofeur) {
-            // Trigger BOTH APIs together on submit:
+            if (isIneos) {
+              // For Ineos: only trigger Keyloop Intake RPA API (skip POST /api/v1/service-request-notes)
+              const intakeData = await createServiceRequestNotes(rpaNotesPayload);
+              const refId = intakeData?.taskId || `GEN-${Date.now().toString().slice(-6)}`;
+              return {
+                ok: true,
+                reference: refId,
+                taskId: intakeData?.taskId || null,
+                directData: null,
+                intakeData,
+              };
+            }
+
+            // For BMW / other groups: trigger BOTH APIs together on submit:
             // 1. Direct v1 REST API: POST /api/v1/service-request-notes
             // 2. Keyloop Intake RPA API: POST /api/intake/cases (caseType: 'CREATE_SERVICE_REQUEST_NOTES')
             const [directRes, intakeRes] = await Promise.allSettled([
               createDirectServiceRequestNotes(commonPayload),
-              createServiceRequestNotes(commonPayload),
+              createServiceRequestNotes(rpaNotesPayload),
             ]);
 
             const directData = directRes.status === "fulfilled" ? directRes.value : null;
@@ -1004,6 +1054,32 @@ export default function CreateServiceView({ mode = "other_request" }) {
                 </div>
               </div>
 
+              {/* 5. Who Prompted (Ineos Other Request) */}
+              {isIneos && !isBreakdown && (
+                <div>
+                  <label className="text-[11px] font-bold text-gray-700 mb-0.5 flex items-center gap-1">
+                    Who Prompted <span className="text-rose-500 font-bold">*</span>
+                  </label>
+                  <div className="w-full h-8 px-2 bg-white border border-slate-200/90 hover:border-slate-300 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100/70 rounded-lg shadow-2xs flex items-center transition-all">
+                    <div className="w-5 h-5 rounded bg-blue-50/80 border border-blue-100 flex items-center justify-center text-blue-500 shrink-0 text-[10px] mr-1.5">
+                      <FaBullhorn />
+                    </div>
+                    <select
+                      value={whoPrompted}
+                      onChange={(e) => setWhoPrompted(e.target.value)}
+                      disabled={isSubmitting}
+                      className="w-full h-full bg-transparent border-0 focus:outline-none font-semibold text-gray-800 text-xs cursor-pointer"
+                    >
+                      {WHO_PROMPTED_OPTIONS.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.description}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               {/* Breakdown specific fields in the same grid */}
               {isBreakdown && (
                 <div className="col-span-1 sm:col-span-2 lg:col-span-1">
@@ -1418,6 +1494,7 @@ export default function CreateServiceView({ mode = "other_request" }) {
               type="button"
               onClick={() => {
                 setNotes("");
+                setWhoPrompted("CALLCENT");
                 setSelectedReferences([]);
                 setToast(null);
                 if (isBreakdown) {

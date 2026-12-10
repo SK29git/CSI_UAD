@@ -161,7 +161,8 @@ export default function ServiceOpenBookingsView() {
     const custName = options.customerName || customer?.fullName || `${customer?.firstName || ''} ${customer?.surname || ''}`.trim() || "";
     const grp = options.group || group || "BMW";
     const branchCode = options.branchCode || customer?.branchCode || "";
-    const rawAdvisorId = String(options.advisorId || "").trim();
+    const isIneos = String(grp).trim().toUpperCase() === "INEOS";
+    const rawAdvisorId = String(options.advisorId || "").trim() || (isIneos ? "kunnath" : "");
     const rawAdvisorName = String(options.advisorName || "").trim();
     const wipNo = options.wipNo || options.jobNumber || options.bookingId || "";
 
@@ -201,11 +202,15 @@ export default function ServiceOpenBookingsView() {
     setSubmittingFollowUp(true);
     setFollowUpFeedback({ status: 'Processing' });
 
+    const resolvedGrp = followUpGroup || group || "BMW";
+    const isIneos = String(resolvedGrp).trim().toUpperCase() === "INEOS";
+    const resolvedAdvisorId = String(followUpAdvisorId || "").trim() || (isIneos ? "kunnath" : "");
     const payload = {
-      group: followUpGroup || group || "BMW",
+      group: resolvedGrp,
       customerId: String(followUpCustomerId || customerNumber || "").trim(),
       customerName: String(followUpCustomerName || customer?.fullName || "").trim(),
-      followupId: String(followUpAdvisorId || "").trim(),
+      salesExecutiveId: resolvedAdvisorId,
+      followupId: resolvedAdvisorId,
       dueDate: followUpDueDate || new Date().toISOString().split('T')[0],
       dueTime: followUpDueTime || "11:00",
       branchCode: followUpBranchCode || "10",
@@ -1735,7 +1740,7 @@ export default function ServiceOpenBookingsView() {
                   ) : (
                     <>
                       <FaPaperPlane className="text-xs" />
-                      <span>Schedule Follow-Up (Keyloop RPA)</span>
+                      <span>Assign Task</span>
                     </>
                   )}
                 </button>

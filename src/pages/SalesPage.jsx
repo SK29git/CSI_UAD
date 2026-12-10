@@ -97,7 +97,7 @@ export default function SalesPage() {
       case 'After-Sales':
       case 'Sales Follow-up':
       case 'Sales Follow':
-        return <SalesAfterSalesView title="Sales Follow" mode="sales" />;
+        return <SalesAfterSalesView title="Sales Follow-up" mode="sales" />;
       default:
         return <SalesNewLeadView onNavigateToEnquiries={() => setActiveSubTab('Enquiries')} />;
     }

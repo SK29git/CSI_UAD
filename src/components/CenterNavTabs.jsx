@@ -247,7 +247,7 @@ export default function CenterNavTabs({
     { id: "Enquiries", label: "Enquiries" },
     { id: "Test Drive", label: "Test Drive" },
     { id: "Vehicle Orders", label: "Vehicle Orders" },
-    { id: "Sales Follow-up", label: "Sales Follow" },
+    { id: "Sales Follow-up", label: "Sales Follow-up" },
   ];
 
   const eventSubTabs = [

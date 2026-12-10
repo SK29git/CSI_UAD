@@ -1016,9 +1016,10 @@ export async function createSalesFollowUpCase(details, options = {}) {
  * @param {object} options - Optional parameters (createdBy, callbackUrl, onProgress)
  */
 export async function createServiceFollowUpCase(details, options = {}) {
+  const isIneos = String(details.group || "").trim().toUpperCase() === "INEOS";
   const salesExecutiveId =
     String(details.salesExecutiveId || details.followupId || "").trim() ||
-    "pattepu";
+    (isIneos ? "kunnath" : "pattepu");
 
   const payloadDetails = {
     group: details.group || "BMW",

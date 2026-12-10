@@ -454,7 +454,7 @@ export default function SalesAfterSalesView({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-gray-900 leading-tight">
-                {title || (mode === "service" ? "Service Follow Up" : "Sales Follow")}
+                {title || (mode === "service" ? "Service Follow Up" : "Sales Follow-up")}
               </h2>
               <span className="bg-teal-50 text-teal-700 font-mono font-bold text-[10px] px-2 py-0.5 rounded border border-teal-200">
                 {group}
@@ -1429,7 +1429,7 @@ export default function SalesAfterSalesView({
                   ) : (
                     <>
                       <FaPaperPlane className="text-xs" />
-                      <span>Schedule Follow-Up (Keyloop RPA)</span>
+                      <span>Assign Task</span>
                     </>
                   )}
                 </button>
