@@ -46,6 +46,23 @@ export const COMPLAINT_PRIORITIES = [
   "Normal"
 ];
 
+export const INEOS_COMPLAINT_BRANCHES = [
+  "10 - Ineos - SZR",
+  "25 - Ineos - Sajja",
+  "40 - Ineos - Deira",
+  "80 - Ineos - Abu Dhabi",
+  "99 - Ineos- Head Office"
+];
+
+export const INEOS_COMPLAINT_DEPARTMENTS = [
+  "Service",
+  "Sales",
+  "Parts",
+  "Accounts",
+  "Business Development Centre",
+  "Rentals"
+];
+
 export const INEOS_COMPLAINT_SOURCES = [
   "Customer Email",
   "Google Review",
@@ -63,7 +80,6 @@ export const INEOS_COMPLAINT_PRIORITIES = [
 ];
 
 export const INEOS_COMPLAINT_GROUPS = [
-  "Accounts Department",
   "Call Centre",
   "Complaint General",
   "Logistics",
@@ -73,14 +89,23 @@ export const INEOS_COMPLAINT_GROUPS = [
   "Workshop Complaint"
 ];
 
+export const INEOS_GROUPS_BY_DEPARTMENT = {
+  "Accounts": ["Complaint General", "Logistics", "Suggestion"],
+  "Business Development Centre": ["Call Centre", "Complaint General", "Logistics", "Suggestion"],
+  "Parts": ["Complaint General", "Logistics", "Parts Complaint", "Suggestion"],
+  "Rentals": ["Complaint General", "Logistics", "Suggestion"],
+  "Sales": ["Complaint General", "Logistics", "Sales Complaint", "Suggestion"],
+  "Service": ["Complaint General", "Logistics", "Suggestion", "Workshop Complaint"]
+};
+
 export const INEOS_COMPLAINT_CATEGORIES_BY_GROUP = {
   "Complaint General": [
     "Attitude & Customer approach",
     "Equipment breakdown",
-    "Job not correct first time",
+    "Job not  correct first time",
     "Lack of Manpower",
     "Lack of monitoringTeam leader",
-    "Lack of space Small workshop",
+    "Lack of space  Small workshop",
     "Lack of supervision",
     "Lack of team work",
     "Others",
@@ -88,6 +113,72 @@ export const INEOS_COMPLAINT_CATEGORIES_BY_GROUP = {
     "Ramadan/Eid /Public holidays",
     "Unplanned schedule",
     "Workshop overloaded"
+  ],
+  "Logistics": [
+    "Attitude of the Driver",
+    "Carelessness of the driver",
+    "Clealiness of the RAC",
+    "Customer Service handling",
+    "InconvenienceShuttle dropoff",
+    "Others",
+    "Unavailability of RAC"
+  ],
+  "Suggestion": [
+    "Attitude and customer approach",
+    "Communication",
+    "Customer Service etiquette",
+    "Not applicable",
+    "Others"
+  ],
+  "Call Centre": [
+    "Attitude and customer approach",
+    "Carelessness or negligence of the staff",
+    "Inappropriate usage of System/Phones",
+    "Incomplete system update",
+    "Incomplete/Incorrect booking",
+    "Lack of manpower (weekly off/Leave)",
+    "Lack of proactiveness of staff",
+    "No ownership taken",
+    "Others",
+    "Phone lines not answered promptly",
+    "SCP not followed  Alternate transport",
+    "Telephone ettiquette not followed",
+    "Unavailability of Arabic Speaking Staff",
+    "Usage of wrong choice of words",
+    "Wrong/Incorrect information"
+  ],
+  "Parts Complaint": [
+    "Faulty Parts",
+    "High Price",
+    "Other Complaints",
+    "Parts Delay",
+    "Parts Unavailability",
+    "Representative Attitude",
+    "Wrong Order Placed"
+  ],
+  "Sales Complaint": [
+    "Attitude",
+    "Credibility",
+    "Delivery Condition",
+    "Followup",
+    "Offers",
+    "Other Complaint",
+    "Quality Concerns"
+  ],
+  "Workshop Complaint": [
+    "ComeBack Job",
+    "ComeBack With Other faults",
+    "Damage or Fault in door",
+    "Fuel Consumption",
+    "High Pricing",
+    "Insurance Approval delay",
+    "Job Quality Concern",
+    "Other Complaints",
+    "Quality Control Remarks",
+    "Repair Quotation delay",
+    "Vehicle Cleanliness",
+    "Warranty Claim",
+    "Wrong diagnosis"
   ]
 };
 

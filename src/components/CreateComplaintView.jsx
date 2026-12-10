@@ -6,9 +6,12 @@ import {
   COMPLAINT_DEPARTMENTS,
   COMPLAINT_SOURCES,
   COMPLAINT_PRIORITIES,
+  INEOS_COMPLAINT_BRANCHES,
+  INEOS_COMPLAINT_DEPARTMENTS,
   INEOS_COMPLAINT_SOURCES,
   INEOS_COMPLAINT_PRIORITIES,
   INEOS_COMPLAINT_GROUPS,
+  INEOS_GROUPS_BY_DEPARTMENT,
   INEOS_COMPLAINT_CATEGORIES_BY_GROUP,
   getGroupsForDepartment,
   getCategoriesForDepartmentAndGroup,
@@ -65,12 +68,16 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
   const initialEmail = customer?.email || "ahmedali@agmc.com";
 
   // Match initial branch with customer's branch code if available
+  const initialIsIneos = String(initialGroup || "").toUpperCase() === "INEOS";
+  const initialBranchList = initialIsIneos ? INEOS_COMPLAINT_BRANCHES : COMPLAINT_BRANCHES;
+  const initialBranchCode =
+    initialIsIneos && ["210", "410"].includes(String(customer?.branchCode || "").trim())
+      ? "10"
+      : String(customer?.branchCode || "").trim();
   const initialBranch =
-    (customer?.branchCode &&
-      COMPLAINT_BRANCHES.find((b) =>
-        b.startsWith(String(customer.branchCode)),
-      )) ||
-    COMPLAINT_BRANCHES[0];
+    (initialBranchCode &&
+      initialBranchList.find((b) => b.startsWith(initialBranchCode))) ||
+    initialBranchList[0];
 
   // FORM FIELDS MATCHING POST /api/v1/complaints & EXCEL HIERARCHY
   const [group, setGroup] = useState(initialGroup);
@@ -137,7 +144,9 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
   const handleDepartmentChange = (newDept) => {
     setDepartment(newDept);
     const isIneos = String(group || "").toUpperCase() === "INEOS";
-    const groups = isIneos ? INEOS_COMPLAINT_GROUPS : getGroupsForDepartment(newDept);
+    const groups = isIneos
+      ? (INEOS_GROUPS_BY_DEPARTMENT[newDept] || INEOS_COMPLAINT_GROUPS)
+      : getGroupsForDepartment(newDept);
     const nextGroup = isIneos && groups.includes("Complaint General") ? "Complaint General" : (groups[0] || "");
     setComplaintGroup(nextGroup);
     const cats =
@@ -162,7 +171,11 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
   };
 
   const isIneosGroup = String(group || "").toUpperCase() === "INEOS";
-  const availableGroups = isIneosGroup ? INEOS_COMPLAINT_GROUPS : getGroupsForDepartment(department);
+  const availableBranches = isIneosGroup ? INEOS_COMPLAINT_BRANCHES : COMPLAINT_BRANCHES;
+  const availableDepartments = isIneosGroup ? INEOS_COMPLAINT_DEPARTMENTS : COMPLAINT_DEPARTMENTS;
+  const availableGroups = isIneosGroup
+    ? (INEOS_GROUPS_BY_DEPARTMENT[department] || INEOS_COMPLAINT_GROUPS)
+    : getGroupsForDepartment(department);
   const availableCategories =
     isIneosGroup && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[complaintGroup]
       ? INEOS_COMPLAINT_CATEGORIES_BY_GROUP[complaintGroup]
@@ -218,9 +231,11 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
         setGroup(customer.keyloopGroup);
       }
       if (customer?.branchCode) {
-        const matchingBranch = COMPLAINT_BRANCHES.find((b) =>
-          b.startsWith(String(customer.branchCode)),
-        );
+        const custIsIneos = String(customer?.keyloopGroup || group || "").toUpperCase() === "INEOS";
+        const bList = custIsIneos ? INEOS_COMPLAINT_BRANCHES : COMPLAINT_BRANCHES;
+        const rawCode = String(customer.branchCode).trim();
+        const bCode = custIsIneos && (rawCode === "210" || rawCode === "410") ? "10" : rawCode;
+        const matchingBranch = bList.find((b) => b.startsWith(bCode));
         if (matchingBranch) setBranch(matchingBranch);
       }
     }
@@ -236,6 +251,15 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
   const availablePriorities = isIneosGroup ? INEOS_COMPLAINT_PRIORITIES : COMPLAINT_PRIORITIES;
 
   useEffect(() => {
+    if (!availableBranches.includes(branch)) {
+      const code = String(branch || "").split(" - ")[0].trim();
+      const normalizedCode = isIneosGroup && (code === "210" || code === "410") ? "10" : code;
+      const matched = availableBranches.find((b) => b.startsWith(normalizedCode));
+      setBranch(matched || availableBranches[0]);
+    }
+    if (!availableDepartments.includes(department)) {
+      setDepartment(availableDepartments[0]);
+    }
     if (!availableSources.includes(source)) {
       setSource(availableSources[0]);
     }
@@ -252,7 +276,7 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
     if (!availableCategories.includes(category) && availableCategories.length > 0) {
       setCategory(availableCategories[0]);
     }
-  }, [group, isIneosGroup, availableSources, availablePriorities, availableGroups, availableCategories, source, complaintPriority, complaintGroup, category]);
+  }, [group, isIneosGroup, availableBranches, availableDepartments, availableSources, availablePriorities, availableGroups, availableCategories, branch, department, source, complaintPriority, complaintGroup, category]);
 
   const brandGroups = ["Geely", "BMW", "MINI", "Rolls-Royce", "INEOS"];
 
@@ -667,7 +691,7 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
                   onChange={(e) => setBranch(e.target.value)}
                   className="w-full h-full bg-transparent border-0 focus:outline-none font-semibold text-gray-800 text-xs cursor-pointer truncate"
                 >
-                  {COMPLAINT_BRANCHES.map((b) => (
+                  {availableBranches.map((b) => (
                     <option key={b} value={b}>
                       {b}
                     </option>
@@ -690,7 +714,7 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
                   onChange={(e) => handleDepartmentChange(e.target.value)}
                   className="w-full h-full bg-transparent border-0 focus:outline-none font-semibold text-gray-800 text-xs cursor-pointer"
                 >
-                  {COMPLAINT_DEPARTMENTS.map((d) => (
+                  {availableDepartments.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>

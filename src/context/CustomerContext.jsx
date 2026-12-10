@@ -1147,17 +1147,42 @@ export function CustomerProvider({ children }) {
         allResults = groupResults.flat();
       }
 
+      const loadLinkedProspects = async (targetGroup, custNumber) => {
+        try {
+          const g = normalizeGroupForQuery(targetGroup || currentGroup || '');
+          const url = g
+            ? `/api/v1/prospects?group=${encodeURIComponent(g)}&customerNumber=${encodeURIComponent(custNumber)}`
+            : `/api/v1/prospects?group=BMW&customerNumber=${encodeURIComponent(custNumber)}`;
+          const pRes = await apiFetch(url).catch(() => null);
+          if (pRes && pRes.ok && Array.isArray(pRes.data) && pRes.data.length > 0) {
+            const norm = pRes.data.map(p => normalizeProspectRecord(p, p.keyloopGroup || g, ''));
+            setProspectMatches(norm);
+          } else {
+            setProspectMatches([]);
+          }
+        } catch {
+          setProspectMatches([]);
+        }
+      };
+
       if (allResults.length > 0) {
+        setCustomerMatches(allResults);
+        setProspectMatches([]);
         setCustomerList(allResults);
         setSelectedIndex(0);
         const detectedGroup = allResults[0].keyloopGroup || queryGroup || '';
-        await fetchProfileByCustomerNumber(detectedGroup, allResults[0].customerNumber, prefix, {}, allResults[0]);
+        await Promise.all([
+          fetchProfileByCustomerNumber(detectedGroup, allResults[0].customerNumber, prefix, {}, allResults[0]),
+          loadLinkedProspects(detectedGroup, allResults[0].customerNumber || cleanCustNo)
+        ]);
         return { ok: true, count: allResults.length, customer: allResults[0], group: detectedGroup, isProspect: false };
       }
       
       if (queryGroup !== '') {
         const profRes = await fetchProfileByCustomerNumber(queryGroup, cleanCustNo, prefix);
         if (profRes && profRes.ok) {
+          setCustomerMatches(profRes.customer ? [profRes.customer] : []);
+          await loadLinkedProspects(queryGroup, cleanCustNo);
           return { ok: true, count: 1, customer: profRes.customer, group: queryGroup, isProspect: false };
         }
       }
@@ -1169,6 +1194,8 @@ export function CustomerProvider({ children }) {
         const normalized = prosRes.data.map(p => normalizeProspectRecord(p, activeGroup, ''));
         localStorage.setItem(prefix + 'customer_search_data', JSON.stringify(normalized));
         localStorage.setItem(prefix + 'customer_profile_data', JSON.stringify(normalized[0]));
+        setCustomerMatches([]);
+        setProspectMatches(normalized);
         setCustomerList(normalized);
         setSelectedIndex(0);
         setCustomer(normalized[0]);
@@ -1226,6 +1253,8 @@ export function CustomerProvider({ children }) {
         const normalized = results.map(p => normalizeProspectRecord(p, activeGroup, ''));
         localStorage.setItem(prefix + 'customer_search_data', JSON.stringify(normalized));
         localStorage.setItem(prefix + 'customer_profile_data', JSON.stringify(normalized[0]));
+        setCustomerMatches([]);
+        setProspectMatches(normalized);
         setCustomerList(normalized);
         setSelectedIndex(0);
         setCustomer(normalized[0]);
@@ -1555,9 +1584,9 @@ export function CustomerProvider({ children }) {
       } else if (/^(?:pr|lead)[-_\s]?\d+/i.test(q)) {
         res = await fetchCustomerByProspectNumber(digitsOnly, activeGroup, prefix);
       } else if (/^\d{4,8}$/.test(q)) {
-        res = await fetchCustomerByProspectNumber(q, activeGroup, prefix);
+        res = await fetchCustomerByCustomerNumber(activeGroup, q, prefix);
         if (!res || !res.ok) {
-          res = await fetchCustomerByCustomerNumber(activeGroup, q, prefix);
+          res = await fetchCustomerByProspectNumber(q, activeGroup, prefix);
         }
         if (!res || !res.ok) {
           res = await fetchCustomerByMobile(q, activeGroup, prefix);
@@ -1943,11 +1972,30 @@ export function CustomerProvider({ children }) {
       }
     }
 
-    const updatedCustNo = rpaResult?.customerId || rpaResult?.customerNumber || customer.customerNumber;
+    const wasProspect = Boolean(isIneosProspect || customer.isProspect);
+    const updatedCustNo =
+      rpaResult?.customerId ||
+      rpaResult?.customerNumber ||
+      (customer.customerNumber && customer.customerNumber !== "PROSPECT" ? customer.customerNumber : "");
 
     const updatedProfile = {
       ...customer,
-      isProspect: isIneosProspect ? false : customer.isProspect,
+      isProspect: wasProspect ? false : customer.isProspect,
+      ...(wasProspect
+        ? {
+            customerType: "CUSTOMER",
+            status: "ACTIVE",
+            loyaltyTier:
+              !customer.loyaltyTier || String(customer.loyaltyTier).toUpperCase() === "PROSPECT"
+                ? "ACTIVE"
+                : customer.loyaltyTier,
+            isNewRegistration: false,
+            rpaStatus: "COMPLETED",
+            rpaTaskId: null,
+          }
+        : {
+            rpaTaskId: rpaTaskId || customer.rpaTaskId,
+          }),
       keyloopGroup: grp,
       customerNumber: updatedCustNo,
       salutation: caseDetails.titleCode,
@@ -1982,15 +2030,39 @@ export function CustomerProvider({ children }) {
       branchCode: branchCodeNum,
       preferredBranch: caseDetails.branch,
       country: caseDetails.country,
-      lastUpdated: new Date().toISOString().split('T')[0],
-      rpaTaskId: rpaTaskId || customer.rpaTaskId
+      lastUpdated: new Date().toISOString().split('T')[0]
     };
 
     setCustomer(updatedProfile);
     setCustomerList(prev => {
       if (!Array.isArray(prev) || prev.length === 0) return [updatedProfile];
-      return prev.map(c => c.customerNumber === customer.customerNumber ? { ...c, ...updatedProfile } : c);
+      return prev.map(c =>
+        (c.customerNumber === customer.customerNumber ||
+          (customer.prospectNumber && c.prospectNumber === customer.prospectNumber) ||
+          (customer.leadId && c.leadId === customer.leadId))
+          ? { ...c, ...updatedProfile }
+          : c
+      );
     });
+
+    if (wasProspect) {
+      setProspectMatches(prev =>
+        (prev || []).filter(p =>
+          !(
+            (customer.prospectNumber && String(p.prospectNumber) === String(customer.prospectNumber)) ||
+            (customer.leadId && String(p.leadId) === String(customer.leadId))
+          )
+        )
+      );
+      setCustomerMatches(prev => {
+        const list = Array.isArray(prev) ? prev : [];
+        const exists = list.some(c => updatedCustNo && String(c.customerNumber) === String(updatedCustNo));
+        if (exists) {
+          return list.map(c => String(c.customerNumber) === String(updatedCustNo) ? { ...c, ...updatedProfile } : c);
+        }
+        return [updatedProfile, ...list];
+      });
+    }
 
     if (grp !== currentGroup) {
       setCurrentGroup(grp);

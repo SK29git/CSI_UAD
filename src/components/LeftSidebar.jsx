@@ -429,7 +429,10 @@ export default function LeftSidebar({ isCollapsed = false, onToggleCollapse }) {
                   ) : (
                     <>
                       <span className="bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shadow-xs flex items-center gap-1">
-                        <span>✓</span> {customer?.isNewRegistration || !customer?.customerNumber ? 'NEW CUSTOMER' : 'CUSTOMER'}
+                        <span>✓</span>{' '}
+                        {customer?.status === 'ACTIVE' || customer?.loyaltyTier === 'ACTIVE'
+                          ? 'ACTIVE CUSTOMER'
+                          : (customer?.isNewRegistration || !customer?.customerNumber ? 'NEW CUSTOMER' : 'CUSTOMER')}
                       </span>
                       {customer?.vip === true && (
                         <span className="bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase flex items-center gap-1 shadow-xs">
@@ -577,9 +580,11 @@ export default function LeftSidebar({ isCollapsed = false, onToggleCollapse }) {
                 {customer?.isProspect ? 'Prospect ID' : 'Customer ID'}
               </span>
               <span className="font-semibold text-gray-800">
-                {customer?.customerNumber && customer.customerNumber !== 'PROSPECT'
-                  ? customer.customerNumber 
-                  : (customer?.rpaTaskId || customer?.status === 'Processing' || customer?.isNewRegistration ? 'Processing' : (customer?.prospectNumber || customerId || '-'))}
+                {customer?.isProspect
+                  ? (customer?.prospectNumber || customer?.leadId || (customer?.customerNumber && customer.customerNumber !== 'PROSPECT' ? customer.customerNumber : '') || '-')
+                  : (customer?.customerNumber && customer.customerNumber !== 'PROSPECT'
+                      ? customer.customerNumber
+                      : (customer?.rpaTaskId || customer?.status === 'Processing' || customer?.isNewRegistration ? 'Processing' : (customer?.prospectNumber || customerId || '-')))}
               </span>
             </div>
 
