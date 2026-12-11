@@ -92,11 +92,12 @@ export default function CreateServiceView({ mode = "other_request" }) {
     "BMW";
 
   const isIneos = String(group).trim().toUpperCase() === "INEOS";
+  const isGeely = String(group).trim().toUpperCase().includes("GEELY");
   const activeReferences = isZofeur
     ? ZOFEUR_REFERENCES
     : isBreakdown
       ? BREAKDOWN_REFERENCES
-      : isIneos
+      : isIneos || isGeely
         ? INEOS_SERVICE_REQUEST_REFERENCES
         : SERVICE_REQUEST_REFERENCES;
 

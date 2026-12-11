@@ -43,6 +43,19 @@ export const INEOS_SALES_EVENT_REFERENCES = [
   { type: 'CINE06', label: 'INEOS_Driven_Café_AD' }
 ];
 
+export const GEELY_SALES_EVENT_REFERENCES = [
+  { type: 'CGE19', label: 'Albatha Automotive 15% Offer' },
+  { type: 'CGE40', label: 'Always On' },
+  { type: 'CGLL01', label: 'Lost Leads Targeting CRM' },
+  { type: 'CGE58', label: 'Starray Flash Campaign' },
+  { type: 'CGE61', label: 'Certified Selection Ramadan Campaign' },
+  { type: 'CGE62', label: 'Leasing__Ramadan Campaign' },
+  { type: 'CGE64', label: 'CityRay Pre-Launch Campaign' },
+  { type: 'CGE65', label: 'CityRay - Leasing Mar 25' },
+  { type: 'CRMNA', label: 'No Answerd Customers Apr 2025' },
+  { type: 'CGE66', label: 'SPRING_CAMPAIGN 25' }
+];
+
 export default function SalesCreateTaskView() {
   const { customer, vehicles = [], enquiries = [], group: contextGroup } = useCustomer();
   const hasCustomer = isExistingCustomer(customer);
@@ -235,8 +248,10 @@ For any Clarification, please call me on EXT: 4447.`;
     e.preventDefault();
     if (submitStatus === 'processing') return;
 
-    const isIneosGroupCheck = String(formData.group || '').toUpperCase() === 'INEOS';
-    if (isIneosGroupCheck && selectedEventTypes.length === 0) {
+    const upperGroupCheck = String(formData.group || '').toUpperCase();
+    const isIneosGroupCheck = upperGroupCheck === 'INEOS';
+    const isGeelyGroupCheck = upperGroupCheck.includes('GEELY');
+    if ((isIneosGroupCheck || isGeelyGroupCheck) && selectedEventTypes.length === 0) {
       setErrorMessage('Please select at least one Reference Type.');
       setSubmitStatus('error');
       return;
@@ -251,7 +266,9 @@ For any Clarification, please call me on EXT: 4447.`;
       const activeVehicleType = hasCustomerVehicle ? 'used' : (formData.vehicleType || 'new');
       const activeDueDate = typeof formData.dueDate === 'function' ? formData.dueDate() : formData.dueDate;
 
-      const isIneosGroup = String(formData.group || '').toUpperCase() === 'INEOS';
+      const upperGroup = String(formData.group || '').toUpperCase();
+      const isIneosGroup = upperGroup === 'INEOS';
+      const isGeelyGroup = upperGroup.includes('GEELY');
       const nextMonthStr = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
 
       const payloadDetails = isIneosGroup
@@ -284,7 +301,9 @@ For any Clarification, please call me on EXT: 4447.`;
             manufacturer: String(activeMake).trim(),
             model: String(activeModel).trim(),
             branchCode: String(customerBranchCode).trim(),
-            eventType: 'Z0000001', // Hardcoded as instructed
+            ...(isGeelyGroup
+              ? { eventTypes: selectedEventTypes }
+              : { eventType: 'Z0000001' }),
             whoPrompted: String(formData.whoPrompted || 'CALLCENT').trim(),
             notes: String(formData.notes || '').trim(),
             dueDate: activeDueDate,
@@ -663,72 +682,81 @@ For any Clarification, please call me on EXT: 4447.`;
 
         </div>
 
-        {/* Reference Types Multi-Select (INEOS only) */}
-        {String(formData.group || '').toUpperCase() === 'INEOS' && (
-          <div className="w-full bg-slate-50/60 p-3 rounded-xl border border-slate-200/90 flex flex-col gap-2">
-            <div className="flex items-center justify-between flex-wrap gap-2 pb-1.5 border-b border-slate-200/60">
-              <label className="text-[11px] font-bold text-gray-800 flex items-center gap-1.5">
-                <FaListUl className="text-blue-500 text-[11px]" />
-                <span>Reference Types</span>
-                <span className="text-rose-500 font-bold">*</span>
-                <span className="text-[10px] font-normal text-gray-500">
-                  (Select one or multiple)
-                </span>
-              </label>
+        {/* Reference Types Multi-Select (INEOS & GEELY) */}
+        {(() => {
+          const upperGrp = String(formData.group || '').toUpperCase();
+          const activeEventRefs = upperGrp === 'INEOS'
+            ? INEOS_SALES_EVENT_REFERENCES
+            : upperGrp.includes('GEELY')
+              ? GEELY_SALES_EVENT_REFERENCES
+              : null;
+          if (!activeEventRefs) return null;
+          return (
+            <div className="w-full bg-slate-50/60 p-3 rounded-xl border border-slate-200/90 flex flex-col gap-2">
+              <div className="flex items-center justify-between flex-wrap gap-2 pb-1.5 border-b border-slate-200/60">
+                <label className="text-[11px] font-bold text-gray-800 flex items-center gap-1.5">
+                  <FaListUl className="text-blue-500 text-[11px]" />
+                  <span>Reference Types</span>
+                  <span className="text-rose-500 font-bold">*</span>
+                  <span className="text-[10px] font-normal text-gray-500">
+                    (Select one or multiple)
+                  </span>
+                </label>
 
-              <div className="flex items-center gap-2">
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all ${
-                    selectedEventTypes.length > 0
-                      ? 'bg-blue-100 text-blue-800 border-blue-200'
-                      : 'bg-gray-100 text-gray-500 border-gray-200'
-                  }`}
-                >
-                  {selectedEventTypes.length} Selected
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedEventTypes.length === INEOS_SALES_EVENT_REFERENCES.length) {
-                      setSelectedEventTypes([]);
-                    } else {
-                      setSelectedEventTypes(INEOS_SALES_EVENT_REFERENCES.map((r) => r.type));
-                    }
-                  }}
-                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
-                >
-                  {selectedEventTypes.length === INEOS_SALES_EVENT_REFERENCES.length
-                    ? 'Clear All'
-                    : 'Select All'}
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {INEOS_SALES_EVENT_REFERENCES.map((ref) => {
-                const isSelected = selectedEventTypes.includes(ref.type);
-                return (
-                  <label
-                    key={ref.type}
-                    className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition-all select-none ${
-                      isSelected
-                        ? 'bg-blue-50 border-blue-400 text-blue-900 font-semibold shadow-2xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all ${
+                      selectedEventTypes.length > 0
+                        ? 'bg-blue-100 text-blue-800 border-blue-200'
+                        : 'bg-gray-100 text-gray-500 border-gray-200'
                     }`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleEventType(ref.type)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                    />
-                    <span className="truncate">{ref.label}</span>
-                  </label>
-                );
-              })}
+                    {selectedEventTypes.length} Selected
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedEventTypes.length === activeEventRefs.length) {
+                        setSelectedEventTypes([]);
+                      } else {
+                        setSelectedEventTypes(activeEventRefs.map((r) => r.type));
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                  >
+                    {selectedEventTypes.length === activeEventRefs.length
+                      ? 'Clear All'
+                      : 'Select All'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {activeEventRefs.map((ref) => {
+                  const isSelected = selectedEventTypes.includes(ref.type);
+                  return (
+                    <label
+                      key={ref.type}
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition-all select-none ${
+                        isSelected
+                          ? 'bg-blue-50 border-blue-400 text-blue-900 font-semibold shadow-2xs'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleEventType(ref.type)}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <span className="truncate">{ref.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Task Notes / Instructions & "Script 1" Template Button */}
         <div>

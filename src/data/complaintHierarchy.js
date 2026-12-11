@@ -182,6 +182,246 @@ export const INEOS_COMPLAINT_CATEGORIES_BY_GROUP = {
   ]
 };
 
+export const GEELY_COMPLAINT_BRANCHES = [
+  "08 - Autostar Head Office",
+  "09 - ABAG Head Office",
+  "10 - Geely Group - SZR",
+  "20 - Geely Group - Sharjah",
+  "25 - Geely Group - Sajja",
+  "30 - Geely Group - RAK",
+  "40 - Geely Group - Deira",
+  "45 - Geely Group - Yard",
+  "50 - Geely Group - Fujairah",
+  "80 - Geely Group  - Abu Dhabi",
+  "81 - Geely Group-Mussafah-AUH",
+  "90 - Geely Group - Al Ain",
+  "99 - Geely Group - Head Office"
+];
+
+export const GEELY_COMPLAINT_DEPARTMENTS = [
+  "Service",
+  "Sales",
+  "Parts",
+  "Accounts",
+  "Business Development Centre",
+  "Balance Sheet",
+  "Rentals"
+];
+
+export const GEELY_COMPLAINT_SOURCES = [
+  "Email",
+  "Google Review",
+  "Inbound Call",
+  "Social Media",
+  "Survey",
+  "WhatsApp"
+];
+
+export const GEELY_COMPLAINT_PRIORITIES = [
+  "Urgent",
+  "Normal"
+];
+
+export const GEELY_GROUPS_BY_DEPARTMENT = {
+  "Accounts": ["Process", "Technical"],
+  "Balance Sheet": [],
+  "Business Development Centre": ["Customer", "Facility", "Process", "Staff", "Technical"],
+  "Parts": ["Process", "Staff", "Technical"],
+  "Rentals": [],
+  "Sales": [],
+  "Service": [
+    "Maintenance_Quality",
+    "Product_Quality",
+    "Service_Quality",
+    "Spare_part",
+    "Warranty_and_policy"
+  ]
+};
+
+export const GEELY_ALL_CATEGORIES = [
+  "AC and airbag",
+  "Attachment and others",
+  "Attitude and Behavior",
+  "Attitude and Customer approach of the Staff",
+  "Autoline issue",
+  "Background Noise",
+  "Billing Errors",
+  "Bodywork",
+  "Braking system",
+  "Car got scratsh or damage during service",
+  "Car not clean after service",
+  "Cheap Aftermarket Parts",
+  "Claims due to external forces",
+  "Claims for overdue warranty",
+  "Clutch",
+  "Communications",
+  "Customer current details not updated",
+  "Customer dissatisfaction with overall purchase experience   CRMC30",
+  "Customer Handling Skills",
+  "Delay / No Reply",
+  "Delay from Third party driver provider",
+  "Delay in delivery",
+  "Delay in supply",
+  "Delayed Vehicle Delivery",
+  "Delays in finalizing the sales transaction",
+  "Demo car not properly prepared",
+  "Didn't arrange pickup/ drop-off on time",
+  "Difficulty Scheduling Test Drives",
+  "Dissatisfaction with the breakdown of financing options",
+  "dissatisfied with the route",
+  "Drop off & Pick up service-recovery",
+  "Duration of the Test Drives",
+  "Electrical appliances",
+  "Email",
+  "Empathy",
+  "Engine/Motor",
+  "Excessive wait times for completing paperwork.",
+  "Fault not resolved",
+  "Faulty Parts",
+  "Financing Terms",
+  "Front and rear axles and suspension",
+  "Gearbox",
+  "Hidden fees",
+  "High customer demand",
+  "Ignored Recommendations",
+  "Inadequate handover explanation and product knowledge",
+  "Inconsistent Info",
+  "Incorrect Booking",
+  "Incorrect/Incomplete Information",
+  "Indeterminable",
+  "Insurance Delay",
+  "Items missing",
+  "Key features not highlighted effectively",
+  "Lack of empathy or understanding",
+  "Lack of follow-up communication and support after the sale",
+  "Lack of knowledge",
+  "Lack of knowledge about vehicle technology/options",
+  "Lack of product knowledge",
+  "Lack of spare Part",
+  "Lack of understanding of customer needs",
+  "Language Problem",
+  "Leasing Terms & conditions",
+  "Loaner car not provided",
+  "Marketing agreement(SMS/Email/Whatsapp)",
+  "New problem after maintenance",
+  "No explanation about service packages or accessories",
+  "No loan car provided",
+  "No prompt follow-up",
+  "No test drive offered",
+  "Not following the process",
+  "Others",
+  "Overpriced Parts",
+  "Parts not available",
+  "Payment Processing Issues",
+  "Poor communication skills",
+  "Poor M&G attitude and behavior",
+  "Poor quality of spare parts",
+  "Poor showroom conditions (unclean, bad smell, closed before communicated ti…",
+  "Price discrepancies",
+  "Price increased / Changed",
+  "Refund Delay",
+  "Repeated maintenance",
+  "Rude or unprofessional behavior by SE",
+  "SE rushed the handover process",
+  "Service appointment",
+  "Service attitude",
+  "Service follow-up",
+  "Service price",
+  "Service process",
+  "Service Waitting time",
+  "Social Media/Chat Platform",
+  "Staff availability",
+  "Steering system",
+  "Telephone System - not advanced",
+  "The customer is not happy with the process",
+  "The customer is not happy with the working hours",
+  "trade-in evaluations",
+  "Tyres",
+  "Unable to diagnose faults",
+  "Unavailability of Arabic Speaking Staff",
+  "Unavailability of Desired demo car",
+  "Unclean Waiting Area",
+  "Unmet delivery promises",
+  "Warranty rejection"
+];
+
+export const GEELY_CATEGORIES_BY_DEPT_GROUP = {
+  "Accounts": {
+    "Process": ["Refund Delay"]
+  },
+  "Business Development Centre": {
+    "Customer": [
+      "Attitude and Customer approach of the Staff",
+      "Incorrect/Incomplete Information",
+      "The customer is not happy with the process",
+      "The customer is not happy with the working hours"
+    ],
+    "Facility": ["Background Noise"],
+    "Staff": [
+      "Attitude and Behavior",
+      "Customer current details not updated",
+      "Customer Handling Skills",
+      "Didn't arrange pickup/ drop-off on time",
+      "Empathy",
+      "Incorrect Booking",
+      "Incorrect/Incomplete Information",
+      "Lack of knowledge",
+      "Language Problem",
+      "No prompt follow-up",
+      "Not following the process"
+    ]
+  },
+  "Service": {
+    "Product_Quality": [
+      "Clutch",
+      "Gearbox",
+      "AC and airbag",
+      "Attachment and others",
+      "Bodywork",
+      "Braking system",
+      "Electrical appliances",
+      "Engine/Motor",
+      "Front and rear axles and suspension",
+      "Indeterminable",
+      "Steering system",
+      "Tyres"
+    ],
+    "Service_Quality": [
+      "Car got scratsh or damage during service",
+      "Car not clean after service",
+      "Drop off & Pick up service-recovery",
+      "Inconsistent Info",
+      "Insurance Delay",
+      "Items missing",
+      "Loaner car not provided",
+      "Others",
+      "Service appointment",
+      "Service attitude",
+      "Service follow-up",
+      "Service price",
+      "Service process",
+      "Service Waitting time",
+      "Staff availability",
+      "Unclean Waiting Area"
+    ],
+    "Spare_part": [
+      "Delay in supply",
+      "Lack of spare Part",
+      "Others",
+      "Overpriced Parts",
+      "Poor quality of spare parts"
+    ],
+    "Warranty_and_policy": [
+      "Claims due to external forces",
+      "Claims for overdue warranty",
+      "High customer demand",
+      "No loan car provided",
+      "Others",
+      "Warranty rejection"
+    ]
+  }
+};
+
 export const COMPLAINT_HIERARCHY = {
   "Service": {
     "Process": [

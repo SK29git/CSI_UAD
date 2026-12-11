@@ -13,6 +13,13 @@ import {
   INEOS_COMPLAINT_GROUPS,
   INEOS_GROUPS_BY_DEPARTMENT,
   INEOS_COMPLAINT_CATEGORIES_BY_GROUP,
+  GEELY_COMPLAINT_BRANCHES,
+  GEELY_COMPLAINT_DEPARTMENTS,
+  GEELY_COMPLAINT_SOURCES,
+  GEELY_COMPLAINT_PRIORITIES,
+  GEELY_GROUPS_BY_DEPARTMENT,
+  GEELY_ALL_CATEGORIES,
+  GEELY_CATEGORIES_BY_DEPT_GROUP,
   getGroupsForDepartment,
   getCategoriesForDepartmentAndGroup,
 } from "../data/complaintHierarchy";
@@ -69,7 +76,12 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
 
   // Match initial branch with customer's branch code if available
   const initialIsIneos = String(initialGroup || "").toUpperCase() === "INEOS";
-  const initialBranchList = initialIsIneos ? INEOS_COMPLAINT_BRANCHES : COMPLAINT_BRANCHES;
+  const initialIsGeely = String(initialGroup || "").toUpperCase().includes("GEELY");
+  const initialBranchList = initialIsIneos
+    ? INEOS_COMPLAINT_BRANCHES
+    : initialIsGeely
+      ? GEELY_COMPLAINT_BRANCHES
+      : COMPLAINT_BRANCHES;
   const initialBranchCode =
     initialIsIneos && ["210", "410"].includes(String(customer?.branchCode || "").trim())
       ? "10"
@@ -140,19 +152,35 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
 
   const [externalRef, setExternalRef] = useState("");
 
+  const isIneosGroup = String(group || "").toUpperCase() === "INEOS";
+  const isGeelyGroup = String(group || "").toUpperCase().includes("GEELY");
+
+  const resolveGroupsFor = (ineos, geely, dept) => {
+    if (ineos) return INEOS_GROUPS_BY_DEPARTMENT[dept] || INEOS_COMPLAINT_GROUPS;
+    if (geely) return GEELY_GROUPS_BY_DEPARTMENT[dept] || [];
+    return getGroupsForDepartment(dept);
+  };
+
+  const resolveCategoriesFor = (ineos, geely, dept, cmpGroup) => {
+    if (ineos && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[cmpGroup]) {
+      return INEOS_COMPLAINT_CATEGORIES_BY_GROUP[cmpGroup];
+    }
+    if (geely) {
+      if (!cmpGroup) return GEELY_ALL_CATEGORIES;
+      return GEELY_CATEGORIES_BY_DEPT_GROUP[dept]?.[cmpGroup] || GEELY_ALL_CATEGORIES;
+    }
+    return getCategoriesForDepartmentAndGroup(dept, cmpGroup);
+  };
+
   // Cascading change handlers
   const handleDepartmentChange = (newDept) => {
     setDepartment(newDept);
-    const isIneos = String(group || "").toUpperCase() === "INEOS";
-    const groups = isIneos
-      ? (INEOS_GROUPS_BY_DEPARTMENT[newDept] || INEOS_COMPLAINT_GROUPS)
-      : getGroupsForDepartment(newDept);
-    const nextGroup = isIneos && groups.includes("Complaint General") ? "Complaint General" : (groups[0] || "");
+    const groups = resolveGroupsFor(isIneosGroup, isGeelyGroup, newDept);
+    const nextGroup = isIneosGroup && groups.includes("Complaint General")
+      ? "Complaint General"
+      : (groups[0] || "");
     setComplaintGroup(nextGroup);
-    const cats =
-      isIneos && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[nextGroup]
-        ? INEOS_COMPLAINT_CATEGORIES_BY_GROUP[nextGroup]
-        : getCategoriesForDepartmentAndGroup(newDept, nextGroup);
+    const cats = resolveCategoriesFor(isIneosGroup, isGeelyGroup, newDept, nextGroup);
     setCategory(cats[0] || "");
 
     // Update assigned user dropdown according to the newly selected department
@@ -162,24 +190,22 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
 
   const handleGroupChange = (newGroup) => {
     setComplaintGroup(newGroup);
-    const isIneos = String(group || "").toUpperCase() === "INEOS";
-    const cats =
-      isIneos && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[newGroup]
-        ? INEOS_COMPLAINT_CATEGORIES_BY_GROUP[newGroup]
-        : getCategoriesForDepartmentAndGroup(department, newGroup);
+    const cats = resolveCategoriesFor(isIneosGroup, isGeelyGroup, department, newGroup);
     setCategory(cats[0] || "");
   };
 
-  const isIneosGroup = String(group || "").toUpperCase() === "INEOS";
-  const availableBranches = isIneosGroup ? INEOS_COMPLAINT_BRANCHES : COMPLAINT_BRANCHES;
-  const availableDepartments = isIneosGroup ? INEOS_COMPLAINT_DEPARTMENTS : COMPLAINT_DEPARTMENTS;
-  const availableGroups = isIneosGroup
-    ? (INEOS_GROUPS_BY_DEPARTMENT[department] || INEOS_COMPLAINT_GROUPS)
-    : getGroupsForDepartment(department);
-  const availableCategories =
-    isIneosGroup && INEOS_COMPLAINT_CATEGORIES_BY_GROUP[complaintGroup]
-      ? INEOS_COMPLAINT_CATEGORIES_BY_GROUP[complaintGroup]
-      : getCategoriesForDepartmentAndGroup(department, complaintGroup);
+  const availableBranches = isIneosGroup
+    ? INEOS_COMPLAINT_BRANCHES
+    : isGeelyGroup
+      ? GEELY_COMPLAINT_BRANCHES
+      : COMPLAINT_BRANCHES;
+  const availableDepartments = isIneosGroup
+    ? INEOS_COMPLAINT_DEPARTMENTS
+    : isGeelyGroup
+      ? GEELY_COMPLAINT_DEPARTMENTS
+      : COMPLAINT_DEPARTMENTS;
+  const availableGroups = resolveGroupsFor(isIneosGroup, isGeelyGroup, department);
+  const availableCategories = resolveCategoriesFor(isIneosGroup, isGeelyGroup, department, complaintGroup);
   const availableUsers = getUsersByDepartment(department);
   const selectedUser =
     availableUsers.find((u) => u.id === assignedUserId) ||
@@ -231,8 +257,14 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
         setGroup(customer.keyloopGroup);
       }
       if (customer?.branchCode) {
-        const custIsIneos = String(customer?.keyloopGroup || group || "").toUpperCase() === "INEOS";
-        const bList = custIsIneos ? INEOS_COMPLAINT_BRANCHES : COMPLAINT_BRANCHES;
+        const custGrpUpper = String(customer?.keyloopGroup || group || "").toUpperCase();
+        const custIsIneos = custGrpUpper === "INEOS";
+        const custIsGeely = custGrpUpper.includes("GEELY");
+        const bList = custIsIneos
+          ? INEOS_COMPLAINT_BRANCHES
+          : custIsGeely
+            ? GEELY_COMPLAINT_BRANCHES
+            : COMPLAINT_BRANCHES;
         const rawCode = String(customer.branchCode).trim();
         const bCode = custIsIneos && (rawCode === "210" || rawCode === "410") ? "10" : rawCode;
         const matchingBranch = bList.find((b) => b.startsWith(bCode));
@@ -247,8 +279,16 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
     }
   }, [contextGroup]);
 
-  const availableSources = isIneosGroup ? INEOS_COMPLAINT_SOURCES : COMPLAINT_SOURCES;
-  const availablePriorities = isIneosGroup ? INEOS_COMPLAINT_PRIORITIES : COMPLAINT_PRIORITIES;
+  const availableSources = isIneosGroup
+    ? INEOS_COMPLAINT_SOURCES
+    : isGeelyGroup
+      ? GEELY_COMPLAINT_SOURCES
+      : COMPLAINT_SOURCES;
+  const availablePriorities = isIneosGroup
+    ? INEOS_COMPLAINT_PRIORITIES
+    : isGeelyGroup
+      ? GEELY_COMPLAINT_PRIORITIES
+      : COMPLAINT_PRIORITIES;
 
   useEffect(() => {
     if (!availableBranches.includes(branch)) {
@@ -266,12 +306,14 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
     if (!availablePriorities.includes(complaintPriority)) {
       setComplaintPriority(isIneosGroup ? "Medium" : availablePriorities[0]);
     }
-    if (!availableGroups.includes(complaintGroup)) {
+    if (!isGeelyGroup && !availableGroups.includes(complaintGroup)) {
       setComplaintGroup(
         isIneosGroup && availableGroups.includes("Complaint General")
           ? "Complaint General"
           : (availableGroups[0] || "")
       );
+    } else if (isGeelyGroup && complaintGroup !== "" && !availableGroups.includes(complaintGroup)) {
+      setComplaintGroup(availableGroups[0] || "");
     }
     if (!availableCategories.includes(category) && availableCategories.length > 0) {
       setCategory(availableCategories[0]);
@@ -766,11 +808,17 @@ export default function CreateComplaintView({ onComplaintSuccess }) {
                   onChange={(e) => handleGroupChange(e.target.value)}
                   className="w-full h-full bg-transparent border-0 focus:outline-none font-semibold text-gray-800 text-xs cursor-pointer"
                 >
+                  {isGeelyGroup && availableGroups.length === 0 && (
+                    <option value="">No Group (All Categories)</option>
+                  )}
                   {availableGroups.map((cg) => (
                     <option key={cg} value={cg}>
                       {cg}
                     </option>
                   ))}
+                  {isGeelyGroup && availableGroups.length > 0 && (
+                    <option value="">-- Blank (All Categories) --</option>
+                  )}
                 </select>
               </div>
             </div>

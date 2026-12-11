@@ -56,6 +56,129 @@ const INEOS_VARIANTS_BY_MODEL = {
   ]
 };
 
+const GEELY_MODELS = [
+  { chassisCode: 'AZKARRA', modelName: 'AZKARRA', modelAsShown: 'AZKARRA — SUV' },
+  { chassisCode: 'BINRAY', modelName: 'BINRAY', modelAsShown: 'BINRAY — Sedan' },
+  { chassisCode: 'CITYRAY', modelName: 'CITYRAY', modelAsShown: 'CITYRAY — SUV' },
+  { chassisCode: 'COOLRAY', modelName: 'COOLRAY', modelAsShown: 'COOLRAY — SUV' },
+  { chassisCode: 'EMGRAND', modelName: 'EMGRAND', modelAsShown: 'EMGRAND — Sedan' },
+  { chassisCode: 'EMGRAND L EM-i', modelName: 'EMGRAND L EM-i', modelAsShown: 'EMGRAND L EM-i — Sedan' },
+  { chassisCode: 'EMGRAND L PHEV', modelName: 'EMGRAND L EM-i', modelAsShown: 'EMGRAND L EM-i (EMGRAND L PHEV) — Sedan' },
+  { chassisCode: 'EX5', modelName: 'EX5', modelAsShown: 'EX5 — SUV' },
+  { chassisCode: 'GALAXY', modelName: 'GALAXY', modelAsShown: 'GALAXY — Sedan' },
+  { chassisCode: 'GEOMETRYC', modelName: 'GEOMETRY C', modelAsShown: 'GEOMETRY C (GEOMETRYC) — Hatchback' },
+  { chassisCode: 'GX3 PRO', modelName: 'GX3 PRO', modelAsShown: 'GX3 PRO — SUV' },
+  { chassisCode: 'MONJARO', modelName: 'MONJARO', modelAsShown: 'MONJARO — SUV' },
+  { chassisCode: 'OKAVANGO', modelName: 'OKAVANGO', modelAsShown: 'OKAVANGO — SUV' },
+  { chassisCode: 'PREFACE', modelName: 'PREFACE', modelAsShown: 'PREFACE — Sedan' },
+  { chassisCode: 'STARRAY', modelName: 'STARRAY', modelAsShown: 'STARRAY — SUV' },
+  { chassisCode: 'TUGELLA', modelName: 'TUGELLA', modelAsShown: 'TUGELLA — SUV' },
+  { chassisCode: 'EMGRAND X7', modelName: 'EMGRAND X7', modelAsShown: 'EMGRAND X7 — SUV' },
+  { chassisCode: 'GS', modelName: 'GS', modelAsShown: 'GS — Hatchback' },
+  { chassisCode: 'OTHERS', modelName: 'OTHERS', modelAsShown: 'OTHERS' },
+  { chassisCode: 'RADAR', modelName: 'RADAR', modelAsShown: 'RADAR — Pick up' }
+];
+
+const GEELY_VARIANTS_BY_MODEL = {
+  AZKARRA: [
+    { variantCode: 'MR6453D01GC', variant: 'AZKARRA 1.5 COMFORT 2WD' },
+    { variantCode: 'MR6453D01GL', variant: 'AZKARRA 1.5 LUXURY 2WD' },
+    { variantCode: 'MR6453D02GF', variant: 'AZKARRA 1.5 FULL OPTION 4WD' },
+    { variantCode: 'MR6453D02GL', variant: 'AZKARRA 1.5 LUXURY 4WD' }
+  ],
+  BINRAY: [
+    { variantCode: 'MR7102C03GC', variant: 'BINRAY 1.0 STANDARD' },
+    { variantCode: 'MR7102C03GL', variant: 'BINRAY 1.0 Luxury' }
+  ],
+  CITYRAY: [
+    { variantCode: 'SX2115GC', variant: 'CITYRAY 1.5TD GC' },
+    { variantCode: 'SX2115GF+', variant: 'CITYRAY 1.5TD GF+' },
+    { variantCode: 'SX2115GK', variant: 'CITYRAY 1.5TD GK' }
+  ],
+  COOLRAY: [
+    { variantCode: 'SX1115GF', variant: 'COOLRAY 1.5T GF' },
+    { variantCode: 'SX1115GF+', variant: 'COOLRAY 1.5T GF+' },
+    { variantCode: 'SX1115GK', variant: 'COOLRAY 1.5T GK' },
+    { variantCode: 'SX1115GL', variant: 'COOLRAY 1.5T GL' }
+  ],
+  EMGRAND: [
+    { variantCode: 'SS11-A115GF', variant: 'EMGRAND 1.5D GF' },
+    { variantCode: 'SS11-A115GS', variant: 'EMGRAND 1.5D GS' },
+    { variantCode: 'SS1115GK', variant: 'EMGRAND 1.5L GK' },
+    { variantCode: 'SS1115GS', variant: 'EMGRAND 1.5L GS' }
+  ],
+  'EMGRAND L EM-i': [
+    { variantCode: 'P162 PHEV PRO', variant: 'EMGRAND L EM-i PRO' }
+  ],
+  'EMGRAND L PHEV': [
+    { variantCode: 'EMI PRO', variant: 'EMGRAND L EM-i PRO' }
+  ],
+  EX5: [
+    { variantCode: 'EX5 MAX', variant: 'EX5 MAX' },
+    { variantCode: 'EX5 MAX+', variant: 'EX5 MAX+' },
+    { variantCode: 'EX5 PRO', variant: 'EX5 PRO' }
+  ],
+  GALAXY: [
+    { variantCode: 'E8', variant: 'GALAXY E8 GF' }
+  ],
+  GEOMETRYC: [
+    { variantCode: 'GE13R400GS', variant: 'GEOMETRY C R400 GS' },
+    { variantCode: 'GE13R550GF', variant: 'GEOMETRY C R550 GF' },
+    { variantCode: 'GE13R550GFBLK', variant: 'GEOMETRY C R550 GF (Black Roof)' }
+  ],
+  'GX3 PRO': [
+    { variantCode: 'NX2115GF', variant: 'GX3 PRO 1.5L GF' },
+    { variantCode: 'NX2115GK', variant: 'GX3 PRO 1.5L GK' }
+  ],
+  MONJARO: [
+    { variantCode: 'KX1120GF', variant: 'MONJARO 2.0T GF' },
+    { variantCode: 'KX1120GF+', variant: 'MONJARO 2.0T GF+' },
+    { variantCode: 'KX1120GK', variant: 'MONJARO 2.0T GK' }
+  ],
+  OKAVANGO: [
+    { variantCode: 'VX1120GF', variant: 'OKAVANGO 2.0T GF' },
+    { variantCode: 'VX1120GF+ ADAS', variant: 'OKAVANGO 2.0T GF+ ADAS' },
+    { variantCode: 'VX1120GK', variant: 'OKAVANGO 2.0T GK' },
+    { variantCode: 'VX1120GK+', variant: 'OKAVANGO 2.0T GK+' }
+  ],
+  PREFACE: [
+    { variantCode: 'FS1115HEV', variant: 'PREFACE 1.5TD HEV' },
+    { variantCode: 'FS1120GF', variant: 'PREFACE 2.0T GF' },
+    { variantCode: 'FS1120GL', variant: 'PREFACE 2.0T GL' }
+  ],
+  STARRAY: [
+    { variantCode: 'FX1120GF', variant: 'STARRAY 2.0TD GF' },
+    { variantCode: 'FX1120GF+', variant: 'STARRAY 2.0TD GF+' },
+    { variantCode: 'FX1120GF+4WD', variant: 'STARRAY 2.0TD GF+ 4WD' },
+    { variantCode: 'FX1120GK', variant: 'STARRAY 2.0TD GK' },
+    { variantCode: 'FX1120GL', variant: 'STARRAY 2.0TD GL' }
+  ],
+  TUGELLA: [
+    { variantCode: 'FY1120GF', variant: 'TUGELLA 2.0TD GF 2WD' },
+    { variantCode: 'FY1120GF(Black)', variant: 'TUGELLA 2.0TD GF 2WD (Black Edition)' },
+    { variantCode: 'FY1120GF+', variant: 'TUGELLA 2.0TD GF+ 4WD' },
+    { variantCode: 'FY1120GF+Black', variant: 'TUGELLA 2.0TD GF+ 4WD (Black Edition)' },
+    { variantCode: 'FY1120GL', variant: 'TUGELLA 2.0TD GL 2WD' },
+    { variantCode: 'FY1120GL(Black)', variant: 'TUGELLA 2.0TD GL 2WD (Black Edition)' },
+    { variantCode: 'MR6463D07-GF', variant: 'TUGELLA MR6463D07-GF' }
+  ],
+  'EMGRAND X7': [
+    { variantCode: 'NL-3', variant: 'EMGRAND X7' }
+  ],
+  GS: [
+    { variantCode: 'FE-7', variant: 'GS' }
+  ],
+  OTHERS: [
+    { variantCode: 'OTHERS', variant: 'OTHERS' }
+  ],
+  RADAR: [
+    { variantCode: 'RD6-LUX(86)', variant: 'RADAR RD6-LUX(86)' },
+    { variantCode: 'RD6-MID4WD(86)', variant: 'RADAR RD6 - MID 4WD (86)' },
+    { variantCode: 'RD6-STD(63)', variant: 'RADAR RD6-STD(63)' },
+    { variantCode: 'RD6ULTRA4WD(73)', variant: 'RADAR RD6 - ULTRA 4WD (73)' }
+  ]
+};
+
 export default function AddNewVehicleModal({
   isOpen = false,
   onClose,
@@ -165,6 +288,9 @@ export default function AddNewVehicleModal({
     if (upperBrand === 'INEOS') {
       return INEOS_MODELS;
     }
+    if (upperBrand.includes('GEELY')) {
+      return GEELY_MODELS;
+    }
     const rawList = getModelsForBrand(selectedBrand);
     if (Array.isArray(rawList) && rawList.length > 0) {
       return rawList.map(m => ({
@@ -208,6 +334,9 @@ export default function AddNewVehicleModal({
     }
     if (upperBrand === 'INEOS') {
       return INEOS_VARIANTS_BY_MODEL[selectedChassis] || [];
+    }
+    if (upperBrand.includes('GEELY')) {
+      return GEELY_VARIANTS_BY_MODEL[selectedChassis] || [];
     }
     return [
       { variantCode: 'STD', variant: 'Standard' }
